@@ -1,4 +1,6 @@
 import { TestBed } from '@angular/core/testing';
+import { MatSelect } from '@angular/material/select';
+import { By } from '@angular/platform-browser';
 import { Router } from '@angular/router';
 import { RouterTestingModule } from '@angular/router/testing';
 import { Timestamp } from 'firebase/firestore';
@@ -52,6 +54,106 @@ describe('AppComponent', () => {
         { provide: EventInfoService, useValue: mockEventInfoService },
       ],
     }).compileComponents();
+  });
+
+  describe('sidebar event groups', () => {
+    const now = Date.parse('2026-12-01T17:37:00Z');
+    const makeEvent = (
+      id: string,
+      start: number,
+      end: number,
+    ): EventInfoWithId => ({
+      id,
+      slug: id,
+      name: id,
+      coordinatorName: 'Chris',
+      coordinatorCallsign: 'K0SWE',
+      eventCallsign: 'W1AW/0',
+      admins: [],
+      startTime: Timestamp.fromMillis(start),
+      endTime: Timestamp.fromMillis(end),
+      timeZoneId: 'America/Denver',
+    });
+    const past = makeEvent('past', now - 4000, now - 2000);
+    const current = makeEvent('current', now - 1000, now + 1000);
+    const future = makeEvent('future', now + 2000, now + 4000);
+
+    beforeEach(() => {
+      vi.spyOn(Date, 'now').mockReturnValue(now);
+      localStorage.removeItem('w1aw_last_event_id');
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('renders current/future events before past events with a non-option divider', async () => {
+      mockEventInfoService.getAllEvents.mockReturnValue(
+        of([past, current, future]),
+      );
+      const fixture = TestBed.createComponent(AppComponent);
+      fixture.detectChanges();
+      const select = fixture.debugElement.query(By.directive(MatSelect))
+        .componentInstance as MatSelect;
+      select.open();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const panel = select.panel.nativeElement as HTMLElement;
+      expect(
+        Array.from(panel.querySelectorAll('mat-option')).map((option) =>
+          option.textContent?.trim(),
+        ),
+      ).toEqual(['current', 'future', 'past']);
+      const children = Array.from(panel.children);
+      const divider = panel.querySelector('.event-groups-divider')!;
+      expect(children.indexOf(divider)).toBe(2);
+      expect(divider.getAttribute('role')).not.toBe('option');
+      expect(divider.hasAttribute('tabindex')).toBe(false);
+      expect(select.options.length).toBe(3);
+      expect(select.options.get(0)?.value).toBe(current);
+      expect(fixture.componentInstance.selectedEvent$.value).toBe(current);
+      // Past events remain selectable, using the existing selection path.
+      select.options.get(2)!.select(true);
+      fixture.detectChanges();
+      expect(fixture.componentInstance.selectedEvent$.value).toBe(past);
+    });
+
+    it.each([[past], [current, future], []])(
+      'omits the divider with only one group or no events: %o',
+      async (...events) => {
+        mockEventInfoService.getAllEvents.mockReturnValue(
+          of(events as EventInfoWithId[]),
+        );
+        const fixture = TestBed.createComponent(AppComponent);
+        fixture.detectChanges();
+        const select = fixture.debugElement.query(By.directive(MatSelect))
+          .componentInstance as MatSelect;
+        select.open();
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(document.querySelector('.event-groups-divider')).toBeNull();
+      },
+    );
+
+    it('keeps an event current at its inclusive end and refreshes when reopening', async () => {
+      const endingNow = makeEvent('ending-now', now - 1000, now);
+      mockEventInfoService.getAllEvents.mockReturnValue(
+        of([endingNow, future]),
+      );
+      const fixture = TestBed.createComponent(AppComponent);
+      fixture.detectChanges();
+      expect(fixture.componentInstance.eventGroups().upcoming).toEqual([
+        endingNow,
+        future,
+      ]);
+      vi.mocked(Date.now).mockReturnValue(now + 1);
+      const select = fixture.debugElement.query(By.directive(MatSelect))
+        .componentInstance as MatSelect;
+      select.open();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(fixture.componentInstance.eventGroups().past).toEqual([endingNow]);
+      expect(fixture.componentInstance.eventGroups().upcoming).toEqual([
+        future,
+      ]);
+    });
   });
 
   it('should create the web', () => {

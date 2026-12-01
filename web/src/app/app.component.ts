@@ -1,5 +1,10 @@
 import { AsyncPipe, NgOptimizedImage } from '@angular/common';
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  inject,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatIconButton } from '@angular/material/button';
 import { MatCard } from '@angular/material/card';
@@ -74,6 +79,13 @@ export class AppComponent {
   selectedEvent$ = new BehaviorSubject<EventInfoWithId | undefined>(undefined);
   // List of all available events
   events$ = new BehaviorSubject<EventInfoWithId[]>([]);
+  eventGroups = signal<{
+    upcoming: EventInfoWithId[];
+    past: EventInfoWithId[];
+  }>({
+    upcoming: [],
+    past: [],
+  });
   userIsAdmin$ = new BehaviorSubject<boolean>(false);
   userIsSuperAdmin$ = new BehaviorSubject<boolean>(false);
 
@@ -86,6 +98,7 @@ export class AppComponent {
       .pipe(takeUntilDestroyed())
       .subscribe((events) => {
         this.events$.next(events);
+        this.refreshEventGroups();
         // Set default selected event to next/current event if no event is selected
         if (!this.selectedEvent$.value) {
           const defaultEvent = this.selectDefaultEvent(events);
@@ -207,6 +220,17 @@ export class AppComponent {
     // If found a current/future event, use it
     // Otherwise, use the last event (most recent past event)
     return currentOrFutureEvent || events[events.length - 1];
+  }
+
+  refreshEventGroups(): void {
+    const now = Date.now();
+    const upcoming: EventInfoWithId[] = [];
+    const past: EventInfoWithId[] = [];
+    // Preserve the service's chronological ordering and original object identities.
+    for (const event of this.events$.value) {
+      (event.endTime.toMillis() >= now ? upcoming : past).push(event);
+    }
+    this.eventGroups.set({ upcoming, past });
   }
 
   onEventChange(event: EventInfoWithId): void {
