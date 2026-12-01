@@ -38,8 +38,18 @@
           [value]="selectedEvent$ | async"
           (selectionChange)="onEventChange($event.value)"
           placeholder="Select Event"
+          (openedChange)="$event && refreshEventGroups()"
         >
-          @for (event of events$ | async; track event.id) {
+          @for (event of eventGroups().upcoming; track event.id) {
+            <mat-option [value]="event">{{ event.name }}</mat-option>
+          }
+          @if (eventGroups().upcoming.length && eventGroups().past.length) {
+            <mat-divider
+              class="event-groups-divider"
+              aria-hidden="true"
+            ></mat-divider>
+          }
+          @for (event of eventGroups().past; track event.id) {
             <mat-option [value]="event">{{ event.name }}</mat-option>
           }
         </mat-select>
