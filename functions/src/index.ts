@@ -3,6 +3,7 @@ import * as admin from 'firebase-admin';
 export { calendar } from './calendar';
 export { cleanseAdif, rerunCleanseAdif } from './cleanseAdif';
 export { combineAdif } from './combineAdif';
+export { createEvent } from './createEvent';
 export { deleteUser } from './deleteUser';
 export { downloadOriginalAdifZip } from './downloadOriginalAdifZip';
 export { discordOAuthCallback, discordOAuthInitiate } from './discordOAuth';

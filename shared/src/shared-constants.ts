@@ -41,6 +41,25 @@ export interface EventInfoWithId extends EventInfo {
   id: string;
 }
 
+/** Serializable payload for the super-admin createEvent callable. Times are UTC epoch milliseconds. */
+export interface CreateEventInput {
+  name: string;
+  slug: string;
+  coordinatorName: string;
+  coordinatorCallsign: string;
+  eventCallsign: string;
+  admins: string[];
+  startTime: number;
+  endTime: number;
+  timeZoneId: string;
+  googleCalendarId?: string;
+}
+
+export interface CreateEventResult {
+  eventId: string;
+  slug: string;
+}
+
 /**
  * @deprecated Use EventInfo instead. This interface is kept for backwards compatibility
  * and will be removed in a future version.

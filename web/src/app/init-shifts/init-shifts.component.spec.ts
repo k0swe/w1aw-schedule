@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
+import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { Auth } from 'firebase/auth';
 import { of } from 'rxjs';
 import type { MockedObject } from 'vitest';
@@ -41,6 +42,14 @@ describe('InitShiftsComponent', () => {
         { provide: HttpClient, useValue: http },
         { provide: AUTH, useValue: auth },
         { provide: MatSnackBar, useValue: snackBar },
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: {
+              queryParamMap: convertToParamMap({ eventId: 'new-event' }),
+            },
+          },
+        },
       ],
     }).compileComponents();
 
@@ -67,5 +76,10 @@ describe('InitShiftsComponent', () => {
       'Close',
       { duration: 3000 },
     );
+  });
+
+  it('should preselect the newly created event without initializing it', () => {
+    expect(component.selectedEventId()).toBe('new-event');
+    expect(http.get).not.toHaveBeenCalled();
   });
 });

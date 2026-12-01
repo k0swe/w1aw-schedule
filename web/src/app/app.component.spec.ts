@@ -60,6 +60,23 @@ describe('AppComponent', () => {
     expect(app).toBeTruthy();
   });
 
+  it('hides event creation from non-super-admin users', () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[routerLink="/create-event"]'),
+    ).toBeNull();
+  });
+
+  it('shows event creation to the super-admin', () => {
+    mockAuthService.userIsSuperAdmin.mockReturnValue(of(true));
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[routerLink="/create-event"]'),
+    ).not.toBeNull();
+  });
+
   it('should load all events on initialization', () => {
     const fixture = TestBed.createComponent(AppComponent);
     const app = fixture.componentInstance;

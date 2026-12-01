@@ -1,0 +1,116 @@
+<mat-card>
+  <mat-card-header
+    ><mat-card-title>Create Event</mat-card-title></mat-card-header
+  >
+  <mat-card-content>
+    <p>
+      Create the event details first, then initialize its shift slots. Only the
+      super-admin can create events.
+    </p>
+    <form [formGroup]="form" (ngSubmit)="createEvent()">
+      <fieldset [disabled]="saving() || !!createdEvent()">
+        <legend>Event details</legend>
+        <mat-form-field
+          ><mat-label>Event name</mat-label
+          ><input matInput formControlName="name" required maxlength="200"
+        /></mat-form-field>
+        <mat-form-field>
+          <mat-label>URL slug</mat-label
+          ><input matInput formControlName="slug" required maxlength="100" />
+          <mat-hint
+            >Unique, e.g. usa250-co-may-2027. Cannot be reused.</mat-hint
+          >
+          @if (form.controls.slug.invalid && form.controls.slug.touched) {
+            <mat-error
+              >Use lowercase letters, numbers, and single hyphens between
+              words.</mat-error
+            >
+          }
+        </mat-form-field>
+        <mat-form-field
+          ><mat-label>Event callsign</mat-label
+          ><input
+            matInput
+            formControlName="eventCallsign"
+            required
+            maxlength="30"
+        /></mat-form-field>
+        <mat-form-field
+          ><mat-label>Coordinator name</mat-label
+          ><input
+            matInput
+            formControlName="coordinatorName"
+            required
+            maxlength="200"
+        /></mat-form-field>
+        <mat-form-field
+          ><mat-label>Coordinator callsign</mat-label
+          ><input
+            matInput
+            formControlName="coordinatorCallsign"
+            required
+            maxlength="30"
+        /></mat-form-field>
+        <mat-form-field
+          ><mat-label>Start time (UTC)</mat-label
+          ><input
+            matInput
+            type="datetime-local"
+            formControlName="startTime"
+            step="7200"
+            required
+        /></mat-form-field>
+        <mat-form-field
+          ><mat-label>End time (UTC, exclusive)</mat-label
+          ><input
+            matInput
+            type="datetime-local"
+            formControlName="endTime"
+            step="7200"
+            required
+        /></mat-form-field>
+        <p>
+          All dates above are UTC, regardless of your computer's timezone. Use
+          two-hour boundaries (00:00, 02:00, etc.) to match the schedule grid.
+        </p>
+        <mat-form-field
+          ><mat-label>Event timezone (IANA ID)</mat-label
+          ><input
+            matInput
+            formControlName="timeZoneId"
+            required
+            maxlength="100"
+          /><mat-hint>For example, America/Denver</mat-hint></mat-form-field
+        >
+        <mat-form-field
+          ><mat-label>Additional admin Firebase UIDs</mat-label
+          ><textarea matInput formControlName="admins" rows="3"></textarea
+          ><mat-hint
+            >Comma or whitespace separated. Your super-admin UID is always
+            included.</mat-hint
+          ></mat-form-field
+        >
+        <mat-form-field
+          ><mat-label>Google Calendar ID (optional)</mat-label
+          ><input matInput formControlName="googleCalendarId" maxlength="500"
+        /></mat-form-field>
+      </fieldset>
+      @if (error()) {
+        <p class="error" role="alert">{{ error() }}</p>
+      }
+      @if (createdEvent()) {
+        <p role="status">
+          Event created successfully. Its details are now visible in the event
+          selector. Initialize shifts next to make its schedule usable.
+        </p>
+        <button mat-raised-button type="button" (click)="initializeShifts()">
+          Continue to Initialize Shifts
+        </button>
+      } @else {
+        <button mat-raised-button type="submit" [disabled]="saving()">
+          {{ saving() ? 'Creating…' : 'Create Event' }}
+        </button>
+      }
+    </form>
+  </mat-card-content>
+</mat-card>
