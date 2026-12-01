@@ -7,7 +7,6 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { Auth } from 'firebase/auth';
 import { MatButton } from '@angular/material/button';
 import {
   MatCard,
@@ -17,6 +16,8 @@ import {
 } from '@angular/material/card';
 import { MatOption, MatSelect } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { ActivatedRoute } from '@angular/router';
+import { Auth } from 'firebase/auth';
 import { Observable, firstValueFrom, of } from 'rxjs';
 import { EventInfoWithId } from 'w1aw-schedule-shared';
 
@@ -50,6 +51,7 @@ export class InitShiftsComponent implements OnInit {
   private http = inject(HttpClient);
   private auth = inject<Auth>(AUTH);
   private snackBar = inject(MatSnackBar);
+  private route = inject(ActivatedRoute);
 
   events$: Observable<EventInfoWithId[]> = of([]);
   selectedEventId = signal<string | undefined>(undefined);
@@ -57,6 +59,9 @@ export class InitShiftsComponent implements OnInit {
 
   ngOnInit(): void {
     this.events$ = this.eventInfoService.getAllEvents();
+    this.selectedEventId.set(
+      this.route.snapshot.queryParamMap.get('eventId') || undefined,
+    );
   }
 
   onEventChange(eventId: string): void {

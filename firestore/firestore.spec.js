@@ -68,6 +68,17 @@ beforeEach(async () => {
   await testEnv.clearFirestore();
 });
 
+describe("Event creation", () => {
+  for (const uid of [null, "normal-user", "event-admin", "VAfZAw8GhJQodyTTCkXgilbqvoM2"]) {
+    it(`rejects direct event creation by ${uid || "anonymous"} (must use the callable)`, async () => {
+      const context = uid ? testEnv.authenticatedContext(uid) : testEnv.unauthenticatedContext();
+      await assertFails(setDoc(doc(context.firestore(), "events/new-event"), {
+        name: "New event", slug: "new-event", admins: uid ? [uid] : [],
+      }));
+    });
+  }
+});
+
 describe("User profiles", () => {
   it("should let the user read their own data", async function () {
     await testEnv.withSecurityRulesDisabled(async (context) => {

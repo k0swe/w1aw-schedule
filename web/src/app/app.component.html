@@ -74,6 +74,10 @@
       </mat-card>
       <mat-divider></mat-divider>
       @if (userIsSuperAdmin$ | async) {
+        <mat-list-item routerLink="/create-event">
+          <mat-icon matListItemIcon>event</mat-icon>
+          Create Event
+        </mat-list-item>
         <mat-list-item routerLink="/init-shifts">
           <mat-icon matListItemIcon>settings</mat-icon>
           Initialize Shifts

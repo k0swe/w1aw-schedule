@@ -83,6 +83,18 @@ Approval security is enforced through Firestore rules:
 
 ## Implementation
 
+### Creating events (super-admin only)
+
+1. Sign in as the configured `SUPER_ADMIN_ID` and select **Create Event** in the sidebar (`/create-event`). The link and route are restricted to the super-admin.
+2. Enter the event name, unique lowercase URL slug, event callsign, coordinator details, start/end times **in UTC**, and IANA timezone (for example `America/Denver`). End time is exclusive. Both times must fall on two-hour UTC boundaries (00:00, 02:00, etc.) to match the schedule grid.
+3. Optionally enter additional event-admin **Firebase Auth UIDs** (not email addresses or callsigns) and a Google Calendar ID. The super-admin is always included in the event's admin list.
+4. Submit **Create Event**. The `createEvent` callable independently enforces the exact super-admin UID, validates fields, normalizes callsigns, and creates the event transactionally. Duplicate slugs (including legacy events with unrelated document IDs) are rejected without overwriting data. New event document IDs equal their slugs.
+5. After success, choose **Continue to Initialize Shifts**. The new event is preselected; review it and click **Initialize Shifts** to generate its schedule. Event details become visible immediately, but creation does not automatically initialize any shifts.
+
+Direct client writes to event documents remain disallowed by Firestore rules, including for the super-admin. No new permissions or user-role setup is required.
+
+Deploy both Cloud Functions and the web app to enable creation. PR previews deploy only the frontend, so a preview cannot create events until `createEvent` is deployed to its configured Firebase project.
+
 The application has been fully migrated to multi-event support:
 
 1. All service methods require an `eventId` parameter
