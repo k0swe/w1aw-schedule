@@ -43,6 +43,26 @@ describe('createEvent validation and authorization', () => {
     assert.equal(event.rerunStartedAt, undefined);
   });
 
+  it('stores the end boundary minus exactly one second as an inclusive end', () => {
+    const input = validInput();
+    const event = parseEventInput(input);
+    assert.equal(event.startTime.toMillis(), input.startTime);
+    assert.equal(event.endTime.toMillis(), input.endTime - 1000);
+    assert.equal(
+      event.endTime.toDate().toISOString(),
+      '2027-06-02T23:59:59.000Z',
+    );
+  });
+
+  it('accepts a single two-hour shift and stores its inclusive end', () => {
+    const input = validInput();
+    input.endTime = input.startTime + 7200000;
+    assert.equal(
+      parseEventInput(input).endTime.toMillis(),
+      input.startTime + 7199000,
+    );
+  });
+
   it('preserves an optional calendar ID', () => {
     assert.equal(
       parseEventInput({
@@ -85,6 +105,7 @@ describe('createEvent validation and authorization', () => {
     ['reversed dates', { endTime: validInput().startTime - 7200000 }],
     ['equal dates', { endTime: validInput().startTime }],
     ['partial shift', { endTime: validInput().startTime + 3600000 }],
+    ['already inclusive end input', { endTime: validInput().endTime - 1000 }],
     ['non-array admins', { admins: 'user' }],
     ['invalid admin', { admins: [null] }],
     ['blank admin', { admins: [' '] }],
@@ -139,7 +160,11 @@ describe('createEvent Firestore integration', function () {
     const data = (await ref.get()).data()!;
     assert.equal(data.slug, ids[0]);
     assert.equal(data.startTime.toMillis(), validInput().startTime);
-    assert.equal(data.endTime.toMillis(), validInput().endTime);
+    assert.equal(data.endTime.toMillis(), validInput().endTime - 1000);
+    assert.equal(
+      data.endTime.toDate().toISOString(),
+      '2027-06-02T23:59:59.000Z',
+    );
     assert.deepEqual(data.admins, [SUPER_ADMIN_ID, 'another-admin']);
     assert.equal((await ref.collection('shifts').get()).size, 0);
   });

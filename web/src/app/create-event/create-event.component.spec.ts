@@ -43,11 +43,17 @@ describe('CreateEventComponent', () => {
   it('renders required inputs and explicit UTC labels', () => {
     expect(fixture.nativeElement.textContent).toContain('Start time (UTC)');
     expect(fixture.nativeElement.textContent).toContain(
-      'End time (UTC, exclusive)',
+      'End time boundary (UTC)',
     );
     expect(
       fixture.nativeElement.querySelectorAll('input[required]').length,
     ).toBe(8);
+  });
+
+  it('explains inclusive end storage', () => {
+    expect(fixture.nativeElement.textContent).toContain(
+      'saved one second before',
+    );
   });
 
   it('does not submit an invalid form', async () => {
