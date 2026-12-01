@@ -68,7 +68,7 @@ export function parseEventInput(data: unknown): EventInfo {
     }
   };
   const startTime = timestamp('startTime');
-  const endTime = timestamp('endTime');
+  const endBoundary = timestamp('endTime');
   // The schedule grid uses 00:00, 02:00, ... UTC, not event-relative slots.
   if (startTime.toMillis() % TWO_HOURS_IN_MS !== 0) {
     throw new HttpsError(
@@ -76,7 +76,7 @@ export function parseEventInput(data: unknown): EventInfo {
       'Start time must be on a two-hour UTC boundary (00:00, 02:00, etc.).',
     );
   }
-  const duration = endTime.toMillis() - startTime.toMillis();
+  const duration = endBoundary.toMillis() - startTime.toMillis();
   if (duration <= 0 || duration % TWO_HOURS_IN_MS !== 0) {
     throw new HttpsError(
       'invalid-argument',
@@ -115,7 +115,8 @@ export function parseEventInput(data: unknown): EventInfo {
     eventCallsign: text('eventCallsign', 30).toUpperCase(),
     admins,
     startTime,
-    endTime,
+    // Existing readers expect an inclusive end, not the next slot boundary.
+    endTime: Timestamp.fromMillis(endBoundary.toMillis() - 1000),
     timeZoneId,
   };
   if (input.googleCalendarId !== undefined && input.googleCalendarId !== '') {

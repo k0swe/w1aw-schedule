@@ -61,7 +61,7 @@
             required
         /></mat-form-field>
         <mat-form-field
-          ><mat-label>End time (UTC, exclusive)</mat-label
+          ><mat-label>End time boundary (UTC)</mat-label
           ><input
             matInput
             type="datetime-local"
@@ -72,6 +72,9 @@
         <p>
           All dates above are UTC, regardless of your computer's timezone. Use
           two-hour boundaries (00:00, 02:00, etc.) to match the schedule grid.
+          The end time is saved one second before the entered boundary,
+          inclusive. For example, June 3 at 00:00 UTC is saved as June 2 at
+          23:59:59 UTC.
         </p>
         <mat-form-field
           ><mat-label>Event timezone (IANA ID)</mat-label

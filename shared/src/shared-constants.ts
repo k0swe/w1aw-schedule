@@ -50,6 +50,7 @@ export interface CreateEventInput {
   eventCallsign: string;
   admins: string[];
   startTime: number;
+  /** Two-hour UTC boundary; the backend subtracts one second for inclusive storage. */
   endTime: number;
   timeZoneId: string;
   googleCalendarId?: string;
