@@ -112,6 +112,8 @@ The application has been fully migrated to multi-event support:
 
 ## Future Enhancements
 
+- [Reservation policy design: one operator per band and per mode](docs/RESERVATION_POLICY_DESIGN.md) (selected by Colorado; not yet implemented).
+
 To fully support multiple independent events, consider:
 
 1. **Complete Per-Event Approval Migration:**
