@@ -1,8 +1,12 @@
 # Design: one operator per band and per mode
 
-**Status: selected by Colorado; not yet implemented.** Colorado has decided to use this policy. This
-document describes the design; it does not change application behavior, Firestore data, or any
-event's rules.
+**Status: selected by Colorado; opt-in only.** This implementation does not enable the policy on any
+existing event. Deploy the web app, Cloud Functions, and Firestore rules together before use. To use
+it on a new event, select **One operator per band and per mode** under **Reservation policy** in the
+super-admin event creation form, then **Initialize Shifts**. Do not change the policy on an existing
+booked event without a migration. Event admins assign approved operators from the existing callsign
+dropdown. The server override is not limited by self-service eligibility; the dropdown only lists
+approved operators.
 
 ## What the policy means
 
@@ -48,9 +52,10 @@ actual on-air operation or coordinate between events.
 ## Design: opt-in policy and a transactional slot record
 
 1. Add an event-level setting such as
-   `reservationPolicy: 'band-mode-pair' | 'unique-band-and-mode'`. Treat a missing setting as legacy
-   `band-mode-pair`; do not infer a policy from state, callsign, or event slug. Only a trusted admin
-   workflow should enable it. Initially, allow opt-in only **before reservations open**.
+   `reservationPolicy: 'band-mode-pair' | 'unique-band-and-mode'`. Treat a missing setting as the
+   default `band-mode-pair`; do not infer a policy from state, callsign, or event slug. Only a
+   trusted admin workflow should enable it. Initially, allow opt-in only **before reservations
+   open**.
 2. Keep the existing `events/{eventId}/shifts/{shiftId}` documents and their IDs. The grid still
    offers the existing band/mode combinations, subject to eligibility and conflicts; agenda and
    calendar queries can keep reading the same shift documents. Do not generate fewer shift
@@ -114,10 +119,10 @@ prevent conflicting reservations from being accepted.
   approval notes or profile fields.
 - In [Firestore rules](../firestore/firestore.rules), deny **all** direct client shift updates for
   opted-in events, including the existing admin allowance, and deny direct slot-state writes. Keep
-  legacy permissions for legacy events. Gate the entire allow expression, not just the non-admin
-  branch. Deploy the new mutation paths and rules before enabling any event; old clients must fail
-  closed on opted-in events. Keep policy changes server-controlled and validate unknown policy
-  values rather than silently treating them as legacy.
+  existing permissions for `band-mode-pair` events. Gate the entire allow expression, not just the
+  non-admin branch. Deploy the new mutation paths and rules before enabling any event; old clients
+  must fail closed on opted-in events. Keep policy changes server-controlled and validate unknown
+  policy values rather than silently falling back to the default.
 - Audit Admin SDK writers, which bypass those rules. In particular,
   [`initShifts`](../functions/src/initShifts.ts) currently sets shift documents with empty
   reservations. For opted-in events, make initialization create missing cells without resetting
@@ -131,8 +136,8 @@ prevent conflicting reservations from being accepted.
   becomes necessary, freeze reservation writes, scan each slot for conflicts, have coordinators
   resolve conflicts explicitly, seed and verify slot state from the remaining reservations, then
   switch policy and reopen. Never silently drop bookings. For rollback, freeze writes and reconcile
-  first; only deliberately restore legacy booking semantics if organizers accept that conflicting
-  pairs may then be booked.
+  first; only deliberately restore `band-mode-pair` booking semantics if organizers accept that
+  conflicting pairs may then be booked.
 
 ## Explain unavailable shifts in the grid
 
@@ -169,7 +174,7 @@ booking action operable just to show a tooltip. Re-evaluate the reason on reserv
 use the same plain-language explanations for a rejected booking when someone else wins a race. The
 server transaction, not the tooltip, remains authoritative.
 
-## Acceptance checks for a future implementation
+## Acceptance checks
 
 - Emulator tests: competing self-service requests from different operators for the same band or the
   same mode admit only one winner. A multi-shift operator can reuse their own band or mode, but not
@@ -187,7 +192,7 @@ server transaction, not the tooltip, remains authoritative.
   pointer and keyboard. Conflicts show across hidden bands and modes, update live, and remain until
   the relevant competing reservations are cleared. An admin can still assign from the override UI. A
   self-service race lost to another browser shows the corresponding reason. Verify agenda, calendar,
-  and legacy-event behavior are unchanged, and shift initialization cannot clear an opted-in
+  and default-policy behavior are unchanged, and shift initialization cannot clear an opted-in
   booking.
 
 ## Rollout decision

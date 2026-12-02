@@ -97,6 +97,16 @@
           ><mat-label>Google Calendar ID (optional)</mat-label
           ><input matInput formControlName="googleCalendarId" maxlength="500"
         /></mat-form-field>
+        <mat-form-field>
+          <mat-label>Reservation policy</mat-label>
+          <select matNativeControl formControlName="reservationPolicy">
+            <option value="">Independent band and mode pairs (default)</option>
+            <option [value]="uniqueBandAndMode">
+              One operator per band and per mode
+            </option>
+          </select>
+          <mat-hint>This choice is set when the event is created.</mat-hint>
+        </mat-form-field>
       </fieldset>
       @if (error()) {
         <p class="error" role="alert">{{ error() }}</p>
