@@ -52,7 +52,7 @@ Keep **reserved** (this cell actually has a booking) distinct from **unavailable
 | Another operator booked this exact cell | “W0AAA has this shift reserved.” |
 | An otherwise eligible single-shift operator already has another booking in this slot | “You have 20 m digital reserved.” Include the band and mode even if the booking is outside the visible tab or band group. |
 | Under the proposed policy, Ben (multi-shift approved, 40 m digital) checks 20 m digital while Alice (W0AAA) has 20 m phone | “W0AAA has 20 m reserved.” Ben owns digital, but 20 m is still unavailable. |
-| Under the proposed policy, the band is free but another operator owns the mode | “W0AAA has phone reserved in this time slot.” |
+| Under the proposed policy, the band is free but another operator owns the mode | “W0AAA has phone reserved.” |
 | The cell cannot be booked for another reason | Give the actionable reason where possible, e.g. “This shift has ended,” “Phone is not available on 30 m,” or “You need approval for this event.” |
 
 Use a consistent priority when several reasons apply: show the exact-cell booking when present; for empty cells, show slot/pair validity and eligibility first, then the operator's single-shift limit, then band and mode conflicts (band first). Multiple bookings in the same mode for the same operator should not produce a mode conflict for that operator. If live occupancy is not yet available, show a loading or availability-unknown state rather than a misleading “open” or “reserved” state. Only use callsigns the schedule is already allowed to show; use “Another operator” if the callsign is missing or not visible, and “You” for the viewer's own blocking booking. Never display Firebase UIDs, private profiles, or approval notes.
