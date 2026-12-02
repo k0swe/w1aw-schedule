@@ -36,7 +36,8 @@ service cloud.firestore {
           return request.auth.uid == userId;
         }
         function creatingAppliedStatus() {
-          return request.resource.data.status == 'Applied';
+          return request.resource.data.status == 'Applied'
+            && !request.resource.data.keys().hasAny(['multiShift']);
         }
         function notUpdatingApprovalFields() {
           return !request.resource.data.diff(resource.data).affectedKeys()
@@ -54,6 +55,10 @@ service cloud.firestore {
       }
 
       match /shifts/{shiftId} {
+        function usesLegacyReservationPolicy() {
+          return get(/databases/$(database)/documents/events/$(eventId)).data
+            .get('reservationPolicy', 'band-mode-pair') == 'band-mode-pair';
+        }
         function onlyChangingReservation() {
           return request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['reservedBy', 'reservedDetails']);
@@ -67,9 +72,19 @@ service cloud.firestore {
         }
 
         allow read: if loggedIn();
-        allow update: if onlyChangingReservation()
-          && (userIsReservingForThemself() || userAlreadyReserved())
-          || isAdminForEvent(eventId);
+        // Other policies must go through the server, including admin overrides.
+        allow update: if loggedIn() && usesLegacyReservationPolicy()
+          && ((onlyChangingReservation()
+            && (userIsReservingForThemself() || userAlreadyReserved()))
+            || isAdminForEvent(eventId));
+      }
+
+      match /reservationSlots/{slotId} {
+        allow read, write: if false;
+      }
+
+      match /reservationAudit/{entryId} {
+        allow read, write: if false;
       }
     }
   }

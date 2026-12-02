@@ -6,6 +6,7 @@ import {
   EventInfo,
   SUPER_ADMIN_ID,
   TWO_HOURS_IN_MS,
+  UNIQUE_BAND_AND_MODE,
 } from 'w1aw-schedule-shared';
 
 /** Validate untrusted callable input and construct only supported event fields. */
@@ -121,6 +122,13 @@ export function parseEventInput(data: unknown): EventInfo {
   };
   if (input.googleCalendarId !== undefined && input.googleCalendarId !== '') {
     event.googleCalendarId = text('googleCalendarId', 500);
+  }
+  const policy = input.reservationPolicy;
+  if (policy !== undefined) {
+    if (policy !== 'band-mode-pair' && policy !== UNIQUE_BAND_AND_MODE) {
+      throw new HttpsError('invalid-argument', 'Unknown reservation policy.');
+    }
+    event.reservationPolicy = policy;
   }
   return event;
 }

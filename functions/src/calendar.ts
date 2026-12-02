@@ -13,20 +13,20 @@ export const calendar = onRequest(async (request, response) => {
     response.send('eventId query parameter is required');
     return;
   }
-  
+
   // Fetch event info to get the event name
   const eventDoc = await admin
     .firestore()
     .collection('events')
     .doc(eventId)
     .get();
-  
+
   if (!eventDoc.exists) {
     response.status(httpConstants.HTTP_STATUS_NOT_FOUND);
     response.send('Event not found');
     return;
   }
-  
+
   const eventInfo = eventDoc.data() as EventInfo;
   let title = `${eventInfo.name} schedule`;
 
@@ -66,7 +66,7 @@ export const calendar = onRequest(async (request, response) => {
       id: getUuid(doc.id),
       start: doc.data().time.toDate(),
       end: new Date(doc.data().time.toDate().getTime() + 2 * 60 * 60 * 1000),
-      summary: `${doc.data().reservedDetails.callsign} operate ${eventInfo.eventCallsign} on ${
+      summary: `${doc.data().reservedDetails?.callsign || 'An operator'} operate ${eventInfo.eventCallsign} on ${
         doc.data().band
       }m ${doc.data().mode}`,
     });

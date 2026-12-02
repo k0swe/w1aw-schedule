@@ -1,8 +1,11 @@
 # Design: one operator per band and per mode
 
-**Status: selected by Colorado; not yet implemented.** Colorado has decided to use this policy. This
-document describes the design; it does not change application behavior, Firestore data, or any
-event's rules.
+**Status: selected by Colorado; opt-in only.** This implementation does not enable the policy on any
+existing event. Deploy the web app, Cloud Functions, and Firestore rules together before use. To use
+it on a new event, select **One operator per band and per mode** under **Reservation policy** in the
+super-admin event creation form, then **Initialize Shifts**. Do not change the policy on an existing
+booked event without a migration. Event admins can assign by approved callsign or Firebase UID,
+including operators who have not applied.
 
 ## What the policy means
 
@@ -169,7 +172,7 @@ booking action operable just to show a tooltip. Re-evaluate the reason on reserv
 use the same plain-language explanations for a rejected booking when someone else wins a race. The
 server transaction, not the tooltip, remains authoritative.
 
-## Acceptance checks for a future implementation
+## Acceptance checks
 
 - Emulator tests: competing self-service requests from different operators for the same band or the
   same mode admit only one winner. A multi-shift operator can reuse their own band or mode, but not

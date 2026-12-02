@@ -1,7 +1,11 @@
 import * as assert from 'assert';
 import * as admin from 'firebase-admin';
 import { HttpsError } from 'firebase-functions/v2/https';
-import { CreateEventInput, SUPER_ADMIN_ID } from 'w1aw-schedule-shared';
+import {
+  CreateEventInput,
+  SUPER_ADMIN_ID,
+  UNIQUE_BAND_AND_MODE,
+} from 'w1aw-schedule-shared';
 
 import { createEvent, parseEventInput } from '../src/createEvent';
 
@@ -41,6 +45,7 @@ describe('createEvent validation and authorization', () => {
     assert.equal(event.startTime.toMillis(), validInput().startTime);
     assert.equal(event.googleCalendarId, undefined);
     assert.equal(event.rerunStartedAt, undefined);
+    assert.ok(!('reservationPolicy' in event));
   });
 
   it('stores the end boundary minus exactly one second as an inclusive end', () => {
@@ -72,6 +77,16 @@ describe('createEvent validation and authorization', () => {
       'calendar@example.com',
     );
   });
+
+  for (const reservationPolicy of ['band-mode-pair', UNIQUE_BAND_AND_MODE]) {
+    it(`accepts explicit reservation policy ${reservationPolicy}`, () => {
+      assert.equal(
+        parseEventInput({ ...validInput(), reservationPolicy })
+          .reservationPolicy,
+        reservationPolicy,
+      );
+    });
+  }
 
   const invalidCases: Array<[string, unknown]> = [
     ['missing payload', null],
@@ -110,6 +125,10 @@ describe('createEvent validation and authorization', () => {
     ['invalid admin', { admins: [null] }],
     ['blank admin', { admins: [' '] }],
     ['too many admins', { admins: Array(101).fill('user') }],
+    ['unknown reservation policy', { reservationPolicy: 'future-policy' }],
+    ['null reservation policy', { reservationPolicy: null }],
+    ['blank reservation policy', { reservationPolicy: '' }],
+    ['non-string reservation policy', { reservationPolicy: false }],
   ];
   for (const [label, patch] of invalidCases) {
     it(`rejects ${label}`, () => {
@@ -166,7 +185,22 @@ describe('createEvent Firestore integration', function () {
       '2027-06-02T23:59:59.000Z',
     );
     assert.deepEqual(data.admins, [SUPER_ADMIN_ID, 'another-admin']);
+    assert.ok(!('reservationPolicy' in data));
     assert.equal((await ref.collection('shifts').get()).size, 0);
+  });
+
+  it('stores the opted-in policy without opening reservations', async () => {
+    await invoke(
+      { ...validInput(), reservationPolicy: UNIQUE_BAND_AND_MODE },
+      SUPER_ADMIN_ID,
+    );
+    const ref = admin.firestore().collection('events').doc(ids[0]);
+    assert.equal(
+      (await ref.get()).get('reservationPolicy'),
+      UNIQUE_BAND_AND_MODE,
+    );
+    assert.ok((await ref.collection('reservationSlots').get()).empty);
+    assert.ok((await ref.collection('shifts').get()).empty);
   });
 
   it('rejects a duplicate without overwriting the existing event', async () => {

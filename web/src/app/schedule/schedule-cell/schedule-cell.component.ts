@@ -8,14 +8,28 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { User } from 'firebase/auth';
 import { MatButton, MatIconButton } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
-import { EventApproval, Shift, TWO_HOURS_IN_MS } from 'w1aw-schedule-shared';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatTooltip } from '@angular/material/tooltip';
+import { User } from 'firebase/auth';
+import {
+  EventApproval,
+  ReservationPolicy,
+  ReservationRequest,
+  Shift,
+  TWO_HOURS_IN_MS,
+  UNIQUE_BAND_AND_MODE,
+  formatReservationConflict,
+  reservationConflict,
+  shiftId,
+} from 'w1aw-schedule-shared';
 
 import { UserSettings } from '../../user-settings/user-settings.service';
 import { ScheduleService } from '../schedule.service';
+import { AssignShiftDialogComponent } from './assign-shift-dialog.component';
 
 @Component({
   selector: 'kel-schedule-cell',
@@ -30,10 +44,13 @@ import { ScheduleService } from '../schedule.service';
     MatIcon,
     MatMenu,
     MatMenuItem,
+    MatTooltip,
   ],
 })
 export class ScheduleCellComponent implements OnInit {
   private scheduleService = inject(ScheduleService);
+  private dialog = inject(MatDialog);
+  private snackBar = inject(MatSnackBar);
   private destroyRef = inject(DestroyRef);
 
   @Input() timeslot!: Date;
@@ -48,20 +65,42 @@ export class ScheduleCellComponent implements OnInit {
   @Input() approvedUsers: UserSettings[] = [];
   @Input() eventApproval: EventApproval | undefined = undefined;
 
-  shift = signal<Shift | undefined>(undefined);
+  @Input() reservationPolicy?: ReservationPolicy;
+  @Input() slotShifts?: Shift[];
+
+  private legacyShift = signal<Shift | undefined>(undefined);
+  busy = signal(false);
+
+  usesPolicy(): boolean {
+    return this.reservationPolicy === UNIQUE_BAND_AND_MODE;
+  }
+
+  shift(): Shift | undefined {
+    return this.usesPolicy()
+      ? this.slotShifts?.find(
+          (shift) => shift.band === this.band && shift.mode === this.mode,
+        )
+      : this.legacyShift();
+  }
 
   ngOnInit(): void {
+    if (
+      this.reservationPolicy !== undefined &&
+      this.reservationPolicy !== 'band-mode-pair'
+    )
+      return;
     this.scheduleService
       .findShift(this.timeslot, this.band, this.mode, this.eventId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (sh) => this.shift.set(sh),
+        next: (sh) => this.legacyShift.set(sh),
         error: (err) =>
           console.error('[ScheduleCellComponent] findShift error', err),
       });
   }
 
   toggleShift() {
+    if (this.buttonDisabled()) return;
     const shift = this.shift();
     const userId = this.user?.uid;
     const userDetails = this.userSettings;
@@ -80,6 +119,11 @@ export class ScheduleCellComponent implements OnInit {
       return;
     }
 
+    if (this.usesPolicy()) {
+      this.mutate(shift, shift.reservedBy ? 'cancel' : 'reserve');
+      return;
+    }
+
     if (!shift.reservedBy) {
       // If it's open and we want to reserve
       this.scheduleService
@@ -92,7 +136,7 @@ export class ScheduleCellComponent implements OnInit {
   }
 
   isReservedByUser(): boolean {
-    return this.shift()?.reservedBy == this.user?.uid;
+    return !!this.user && this.shift()?.reservedBy === this.user.uid;
   }
 
   isReservedByOther(): boolean {
@@ -113,47 +157,123 @@ export class ScheduleCellComponent implements OnInit {
     return this.timeslot.getTime() + TWO_HOURS_IN_MS <= this.currentTimeMs;
   }
 
+  unavailableReason(): string {
+    const shift = this.shift();
+    const uid = this.user?.uid;
+    if (shift?.reservedBy && shift.reservedBy !== uid && this.usesPolicy()) {
+      return `${shift.reservedDetails?.callsign || 'Another operator'} has this shift reserved.`;
+    }
+    if (
+      this.reservationPolicy !== undefined &&
+      !this.usesPolicy() &&
+      this.reservationPolicy !== 'band-mode-pair'
+    ) {
+      return 'Reservation policy is not supported.';
+    }
+    if (this.isNotAllowed()) return 'Phone is not available on 30 m.';
+    if (this.isPastShift()) return 'This shift has ended.';
+    if (shift?.reservedBy && shift.reservedBy === uid) return '';
+    if (this.usesPolicy() && !this.slotShifts)
+      return 'Shift availability is not yet known.';
+    if (!shift) return 'This shift is not available.';
+    if (!uid) return 'Sign in to reserve a shift.';
+    if (!this.userSettings?.callsign)
+      return 'Set your callsign to reserve a shift.';
+    if (this.eventApproval?.status !== 'Approved')
+      return 'You need approval for this event.';
+
+    if (this.usesPolicy()) {
+      const occupied = this.slotShifts!.flatMap((booking) =>
+        booking.reservedBy
+          ? [
+              {
+                band: booking.band,
+                mode: booking.mode,
+                reservedBy: booking.reservedBy,
+                callsign: booking.reservedDetails?.callsign,
+              },
+            ]
+          : [],
+      );
+      const conflict = reservationConflict(
+        shift,
+        uid,
+        this.eventApproval.multiShift === true,
+        occupied,
+      );
+      return conflict ? formatReservationConflict(conflict) : '';
+    }
+
+    if (shift.reservedBy) return ''; // Preserve legacy exact-cell interactions.
+    const own = this.userShifts.find(
+      (s) => s.time.toMillis() === this.timeslot.getTime(),
+    );
+    return own && !this.eventApproval.multiShift
+      ? `You have ${own.band} m ${own.mode} reserved.`
+      : '';
+  }
+
   buttonDisabled(): boolean {
-    if (this.isNotAllowed()) {
-      return true;
-    }
-    if (this.isPastShift()) {
-      return true;
-    }
-    if (this.shift()?.reservedBy == this.user?.uid) {
-      // This user has reserved this shift, so they can cancel it
-      return false;
-    }
-    if (!this.userSettings?.callsign) {
-      // The user hasn't filled out their user profile
-      return true;
-    }
-    if (this.eventApproval?.status != 'Approved') {
-      // The user is not yet approved for this specific event
-      return true;
-    }
-    if (
-      !!this.shift()?.reservedBy &&
-      this.shift()?.reservedBy != this.user?.uid
-    ) {
-      // This shift is already reserved by someone else, but we want it to be primary color,
-      // and the service will stop it from being toggled
-      return false;
-    }
-    if (
-      !this.eventApproval?.multiShift &&
-      this.userShifts.some(
-        (s) => s.time.toDate().getTime() == this.timeslot.getTime(),
-      )
-    ) {
-      // This user has already reserved a different shift during this timeslot
-      return true;
-    }
-    // Otherwise, allow the user to reserve this shift!
-    return false;
+    return this.busy() || !!this.unavailableReason();
+  }
+
+  private mutate(
+    shift: Shift,
+    action: ReservationRequest['action'],
+    targetUid?: string,
+  ): void {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.scheduleService
+      .mutateReservation({
+        eventId: this.eventId,
+        shiftId: shiftId(shift),
+        expectedVersion: shift.reservationVersion ?? null,
+        action,
+        ...(targetUid ? { targetUid } : {}),
+      })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        complete: () => this.busy.set(false),
+        error: (error: unknown) => {
+          this.busy.set(false);
+          const message =
+            error instanceof Error
+              ? error.message
+              : 'Unable to update the reservation.';
+          this.snackBar.open(message, 'Dismiss', { duration: 6000 });
+        },
+      });
+  }
+
+  openAssignment(user?: UserSettings): void {
+    const shift = this.shift();
+    if (!shift || !this.isAdmin || !this.usesPolicy() || this.busy()) return;
+    this.dialog
+      .open(AssignShiftDialogComponent, {
+        data: {
+          uid: user?.id,
+          callsign: user?.callsign,
+          booked: !!shift.reservedBy,
+          shiftLabel: `${this.band} m ${this.mode} · ${this.timeslot.toISOString()}`,
+        },
+      })
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((uid?: string) => {
+        if (uid) this.mutate(shift, 'assign', uid);
+      });
   }
 
   reserveFor(userId: string) {
+    if (!this.isAdmin) return;
+    if (this.usesPolicy()) {
+      const user = this.approvedUsers.find(
+        (candidate) => candidate.id === userId,
+      );
+      if (user) this.openAssignment(user);
+      return;
+    }
     const shift = this.shift();
     if (!shift) {
       console.error(
@@ -172,6 +292,7 @@ export class ScheduleCellComponent implements OnInit {
   }
 
   clearReservation() {
+    if (!this.isAdmin) return;
     const shift = this.shift();
     const userId = this.user?.uid;
     if (!shift || !userId) {
@@ -180,6 +301,10 @@ export class ScheduleCellComponent implements OnInit {
       );
       return;
     }
-    this.scheduleService.cancelShift(shift, userId, this.eventId).subscribe();
+    if (this.usesPolicy()) {
+      this.mutate(shift, 'clear');
+    } else {
+      this.scheduleService.cancelShift(shift, userId, this.eventId).subscribe();
+    }
   }
 }

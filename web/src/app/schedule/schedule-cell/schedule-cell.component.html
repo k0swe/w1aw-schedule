@@ -1,22 +1,40 @@
 <div class="cell-container">
-  <button
-    mat-flat-button
-    [class.reserved-by-user]="isReservedByUser()"
-    [class.reserved-by-other]="isReservedByOther()"
-    [disabled]="buttonDisabled()"
-    (click)="toggleShift()"
+  @let reason = unavailableReason();
+  <span
+    class="booking-control"
+    [matTooltip]="reason"
+    [attr.tabindex]="reason ? 0 : null"
+    [attr.aria-label]="reason ? band + ' m ' + mode + ' shift' : null"
+    [attr.role]="reason ? 'group' : null"
   >
-    @if (isNotAllowed()) {
-      <span>not allowed</span>
-    } @else if (shift()?.reservedDetails?.callsign; as callsign) {
-      <span class="callsign">{{ callsign }}</span>
-    } @else {
-      <span>open</span>
-    }
-  </button>
+    <button
+      mat-flat-button
+      [class.reserved-by-user]="isReservedByUser()"
+      [class.reserved-by-other]="isReservedByOther()"
+      [disabled]="buttonDisabled()"
+      (click)="toggleShift()"
+    >
+      @if (shift()?.reservedBy) {
+        <span class="callsign">{{
+          shift()?.reservedDetails?.callsign || 'reserved'
+        }}</span>
+      } @else if (isNotAllowed()) {
+        <span>not allowed</span>
+      } @else if (reason) {
+        <span>unavailable</span>
+      } @else {
+        <span>open</span>
+      }
+    </button>
+  </span>
   @if (isAdmin) {
     <span>
-      <button mat-icon-button [matMenuTriggerFor]="adminMenu">
+      <button
+        mat-icon-button
+        [matMenuTriggerFor]="adminMenu"
+        [disabled]="usesPolicy() && (!shift() || busy())"
+        aria-label="Manage shift reservation"
+      >
         <mat-icon>expand_more</mat-icon>
       </button>
       <mat-menu #adminMenu="matMenu">
@@ -28,6 +46,11 @@
         @for (u of approvedUsers; track u.id) {
           <button mat-menu-item (click)="reserveFor(u.id!)">
             <span class="callsign">{{ u.callsign }}</span>
+          </button>
+        }
+        @if (usesPolicy()) {
+          <button mat-menu-item (click)="openAssignment()">
+            Assign by Firebase UID…
           </button>
         }
       </mat-menu>
