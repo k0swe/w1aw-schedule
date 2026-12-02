@@ -1,5 +1,8 @@
+export const BAND_MODE_PAIR = 'band-mode-pair';
 export const UNIQUE_BAND_AND_MODE = 'unique-band-and-mode';
-export type ReservationPolicy = 'band-mode-pair' | typeof UNIQUE_BAND_AND_MODE;
+export type ReservationPolicy =
+  | typeof BAND_MODE_PAIR
+  | typeof UNIQUE_BAND_AND_MODE;
 
 export interface ReservationRequest {
   eventId: string;

@@ -4,6 +4,7 @@ import { logger } from 'firebase-functions/v2';
 import { HttpsError, onRequest } from 'firebase-functions/v2/https';
 
 import {
+  BAND_MODE_PAIR,
   BANDS,
   MODES,
   Shift,
@@ -70,7 +71,7 @@ export async function initializeEventShifts(
   const { startTime, endTime, reservationPolicy } = data;
   if (
     reservationPolicy !== undefined &&
-    reservationPolicy !== 'band-mode-pair' &&
+    reservationPolicy !== BAND_MODE_PAIR &&
     reservationPolicy !== UNIQUE_BAND_AND_MODE
   ) {
     throw new HttpsError('failed-precondition', 'Unknown reservation policy.');
