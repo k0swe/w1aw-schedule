@@ -67,7 +67,7 @@ firebase functions:config:get > functions/.runtimeconfig.json
 ## Deployment
 
 The application is automatically deployed to Firebase Hosting using GitHub Actions with Workload
-Identity Federation for secure, keyless authentication. See [DEPLOYMENT.md](DEPLOYMENT.md) for
+Identity Federation for secure, keyless authentication. See [DEPLOYMENT.md](docs/DEPLOYMENT.md) for
 detailed setup instructions.
 
 ### Preview Channels

@@ -129,11 +129,17 @@ gcloud iam workload-identity-pools providers create-oidc "github-provider" \
 
 **What does `--attribute-condition` do?**
 
-The `--attribute-condition` parameter is a security requirement that validates claims from the GitHub OIDC token. In this case, `assertion.repository_owner=='k0swe'` ensures that only repositories owned by the `k0swe` user/organization can use this identity provider. This prevents other GitHub users from potentially impersonating your service account.
+The `--attribute-condition` parameter is a security requirement that validates claims from the
+GitHub OIDC token. In this case, `assertion.repository_owner=='k0swe'` ensures that only
+repositories owned by the `k0swe` user/organization can use this identity provider. This prevents
+other GitHub users from potentially impersonating your service account.
 
 **Why is this parameter required?**
 
-Google Cloud requires an attribute condition when you use certain attribute mappings (like `attribute.repository_owner`). Without this condition, the command will fail with an error stating that "The attribute condition must reference one of the provider's claims." This is a security best practice to ensure you explicitly define which tokens are acceptable.
+Google Cloud requires an attribute condition when you use certain attribute mappings (like
+`attribute.repository_owner`). Without this condition, the command will fail with an error stating
+that "The attribute condition must reference one of the provider's claims." This is a security best
+practice to ensure you explicitly define which tokens are acceptable.
 
 ### 6. Allow GitHub Actions to Impersonate the Service Account
 
@@ -193,7 +199,8 @@ Add the following secrets to your GitHub repository (`Settings` → `Secrets and
 1. **DISCORD_REDIRECT_URI**: The OAuth redirect URI for Discord authentication
 2. **FINAL_REDIRECT_URI**: The final redirect URI after authentication completes
 
-These are not sensitive and should be configured as variables (not secrets) so they're visible in logs for debugging.
+These are not sensitive and should be configured as variables (not secrets) so they're visible in
+logs for debugging.
 
 ### 9. Remove Old Secret (Optional)
 
@@ -225,19 +232,22 @@ When a deployment workflow runs:
 If you encounter this error when creating the Workload Identity Provider in step 5:
 
 ```
-ERROR: (gcloud.iam.workload-identity-pools.providers.create-oidc) INVALID_ARGUMENT: 
+ERROR: (gcloud.iam.workload-identity-pools.providers.create-oidc) INVALID_ARGUMENT:
 The attribute condition must reference one of the provider's claims.
 ```
 
-This means you need to add the `--attribute-condition` parameter to your command. Google Cloud requires this security measure when using attribute mappings like `attribute.repository_owner`. 
+This means you need to add the `--attribute-condition` parameter to your command. Google Cloud
+requires this security measure when using attribute mappings like `attribute.repository_owner`.
 
-**Solution:** Make sure your command includes the `--attribute-condition` parameter as shown in step 5:
+**Solution:** Make sure your command includes the `--attribute-condition` parameter as shown in step
+5:
 
 ```bash
 --attribute-condition="assertion.repository_owner=='k0swe'"
 ```
 
-This condition restricts the provider to only accept tokens from repositories owned by `k0swe`, improving security.
+This condition restricts the provider to only accept tokens from repositories owned by `k0swe`,
+improving security.
 
 ### Authentication Errors
 
@@ -275,20 +285,23 @@ repository includes automated preview channel deployments for all pull requests.
 2. The web application is built using `npm run build:prod`
 3. Workload Identity Federation authenticates with Google Cloud and generates temporary credentials
 4. The credentials are converted to a service account key format for the Firebase action
-5. The `FirebaseExtended/action-hosting-deploy` action deploys to a unique preview channel (e.g., `pr-123`)
+5. The `FirebaseExtended/action-hosting-deploy` action deploys to a unique preview channel (e.g.,
+   `pr-123`)
 6. A comment is automatically posted on the PR with the preview URL
-7. When the PR is closed or merged, the `.github/workflows/cleanup-preview.yml` workflow deletes
-   the preview channel
+7. When the PR is closed or merged, the `.github/workflows/cleanup-preview.yml` workflow deletes the
+   preview channel
 
 ### Technical Implementation
 
 The preview workflow uses the official `FirebaseExtended/action-hosting-deploy` GitHub Action, which
 provides several benefits over custom deployment scripts:
 
-- **Simplified Workflow**: The action handles Firebase CLI installation, deployment, and PR commenting
+- **Simplified Workflow**: The action handles Firebase CLI installation, deployment, and PR
+  commenting
 - **WIF Integration**: Uses `google-github-actions/auth` with `create_credentials_file: true` to
   generate temporary credentials, which are then converted to a service account key format
-- **Automatic PR Comments**: The action automatically posts preview URLs to PRs when `repoToken` is provided
+- **Automatic PR Comments**: The action automatically posts preview URLs to PRs when `repoToken` is
+  provided
 - **Built-in Error Handling**: Delegate error handling to the maintained Firebase action
 
 ### Preview Channel Features
@@ -315,8 +328,8 @@ Preview channels automatically manage Firebase Authentication authorized domains
 
 - **During Deployment**: When a preview channel is deployed, Firebase CLI automatically adds the
   preview URL to the list of authorized domains in Firebase Auth (e.g.,
-  `w1aw-schedule-76a82--pr-123-RANDOM.web.app`). This allows OAuth redirects and authentication
-  to work correctly in preview environments.
+  `w1aw-schedule-76a82--pr-123-RANDOM.web.app`). This allows OAuth redirects and authentication to
+  work correctly in preview environments.
 - **During Cleanup**: When a preview channel is deleted (either manually or when a PR is closed),
   the domain is automatically removed from Firebase Auth authorized domains.
 - **Permissions Required**: The service account must have the `firebaseauth.admin` role to manage

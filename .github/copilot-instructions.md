@@ -2,7 +2,8 @@
 
 ## Project Overview
 
-This is the W1AW/0 Colorado Scheduler application for scheduling amateur radio operators during ARRL America250 Worked All States events. The application consists of:
+This is the W1AW/0 Colorado Scheduler application for scheduling amateur radio operators during ARRL
+America250 Worked All States events. The application consists of:
 
 - **Frontend**: Angular 20+ single-page application with Angular Material UI
 - **Backend**: Firebase Cloud Functions (Node.js 22, TypeScript)
@@ -13,6 +14,7 @@ This is the W1AW/0 Colorado Scheduler application for scheduling amateur radio o
 ## Technology Stack
 
 ### Frontend (web/)
+
 - Angular 20+ with TypeScript 5.9
 - Angular Material for UI components
 - RxJS for reactive programming
@@ -20,6 +22,7 @@ This is the W1AW/0 Colorado Scheduler application for scheduling amateur radio o
 - Karma/Jasmine for testing
 
 ### Backend (functions/)
+
 - TypeScript 5.9 compiled to JavaScript
 - Firebase Cloud Functions (2nd gen)
 - Firebase Admin SDK
@@ -28,12 +31,14 @@ This is the W1AW/0 Colorado Scheduler application for scheduling amateur radio o
 - Express.js for HTTP endpoints
 
 ### Database (firestore/)
+
 - Firestore security rules
 - Firestore indexes
 
 ## Code Style and Conventions
 
 ### TypeScript/JavaScript
+
 - **Indentation**: 2 spaces (enforced by .editorconfig)
 - **Quotes**: Single quotes for imports/strings (web/), double quotes (functions/)
 - **Line length**: 80 characters maximum (functions/), no strict limit (web/)
@@ -42,12 +47,14 @@ This is the W1AW/0 Colorado Scheduler application for scheduling amateur radio o
 - Follow strict TypeScript configuration (strict mode enabled)
 
 ### Angular Specifics
+
 - Use standalone components (modern Angular pattern)
 - Enable strict templates and injection parameters
 - Use signals and modern Angular features where appropriate
 - Follow Angular style guide for component/service naming
 
 ### Firebase Functions
+
 - Use double quotes (enforced by ESLint Google style)
 - Export named functions for callable/HTTP functions
 - Use async/await for asynchronous operations
@@ -97,11 +104,12 @@ The application supports multiple events with separate schedules:
 - Services require an `eventId` parameter (no defaults)
 - Cloud functions require an `eventId` query parameter
 - The event selector in the sidebar allows users to switch between events
-- See MULTI_EVENT_SUPPORT.md for detailed architecture
+- See docs/MULTI_EVENT_SUPPORT.md for detailed architecture
 
 ## Building and Testing
 
 ### Frontend
+
 ```bash
 cd web/
 npm install
@@ -111,6 +119,7 @@ npm test               # Run tests with Karma
 ```
 
 ### Backend Functions
+
 ```bash
 cd functions/
 npm install
@@ -121,6 +130,7 @@ npm run serve          # Local emulator
 ```
 
 ### Firestore Rules
+
 ```bash
 cd firestore/
 npm install
@@ -130,12 +140,14 @@ npm test               # Test security rules with emulator
 ## Common Development Tasks
 
 ### Adding a New Component
+
 - Use Angular CLI: `ng generate component component-name`
 - Place in appropriate feature directory under `/web/src/app/`
 - Use standalone: true in component decorator
 - Follow existing naming patterns
 
 ### Adding a New Cloud Function
+
 - Create new file in `/functions/src/`
 - Export named function with appropriate trigger (onCall, onRequest, etc.)
 - Import and export in `/functions/src/index.ts`
@@ -143,12 +155,14 @@ npm test               # Test security rules with emulator
 - Add corresponding tests in `/functions/test/`
 
 ### Modifying Firestore Security Rules
+
 - Edit `/firestore/firestore.rules`
 - Write tests in `/firestore/test/`
 - Run tests with `npm test` before deploying
 - Consider multi-event admin permissions
 
 ### Working with User Authentication
+
 - Use `AuthenticationService` for auth state
 - Check admin status with `userIsAdmin(eventId?)`
 - User profiles stored in `users/{uid}` collection
@@ -161,11 +175,12 @@ The application uses GitHub Actions for automated deployment:
 - **Workflow**: `.github/workflows/deploy.yml`
 - **Authentication**: Workload Identity Federation (no service account keys)
 - **Triggers**: Push to `main` branch or manual workflow dispatch
-- See DEPLOYMENT.md for detailed WIF setup
+- See docs/DEPLOYMENT.md for detailed WIF setup
 
 ## Firebase Configuration
 
 ### Environment Variables (Functions)
+
 ```bash
 firebase functions:config:set discord.client_id="..."
 firebase functions:config:set discord.client_secret="..."
@@ -173,6 +188,7 @@ firebase functions:config:set discord.redirect_uri="..."
 ```
 
 ### Required Firebase Products
+
 - Authentication (Email/Password, Discord OAuth)
 - Firestore Database
 - Cloud Functions (2nd generation)
@@ -196,7 +212,7 @@ firebase functions:config:set discord.redirect_uri="..."
 ## Getting Help
 
 - Review README.md for development server setup
-- Check DEPLOYMENT.md for deployment configuration
-- See MULTI_EVENT_SUPPORT.md for multi-event architecture
+- Check docs/DEPLOYMENT.md for deployment configuration
+- See docs/MULTI_EVENT_SUPPORT.md for multi-event architecture
 - Examine existing code patterns before implementing new features
 - Follow Angular and Firebase best practices

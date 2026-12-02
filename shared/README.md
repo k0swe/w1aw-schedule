@@ -1,6 +1,7 @@
 # Shared Module
 
-This directory contains the shared constants, types, and utilities used by both the web application and Firebase Cloud Functions.
+This directory contains the shared constants, types, and utilities used by both the web application
+and Firebase Cloud Functions.
 
 ## Structure
 
@@ -16,7 +17,8 @@ shared/
 
 ## Usage
 
-The shared module is referenced as a local file dependency in both `web/package.json` and `functions/package.json`:
+The shared module is referenced as a local file dependency in both `web/package.json` and
+`functions/package.json`:
 
 ```json
 {
@@ -29,13 +31,13 @@ The shared module is referenced as a local file dependency in both `web/package.
 ### In Web Application
 
 ```typescript
-import { EventInfo, Shift, BANDS, MODES } from 'w1aw-schedule-shared';
+import { EventInfo, Shift, BANDS, MODES } from "w1aw-schedule-shared";
 ```
 
 ### In Cloud Functions
 
 ```typescript
-import { EventInfo, Shift, BANDS, MODES } from 'w1aw-schedule-shared';
+import { EventInfo, Shift, BANDS, MODES } from "w1aw-schedule-shared";
 ```
 
 ## Development
@@ -72,25 +74,31 @@ The GitHub Actions workflows automatically:
    - Installs the tarball as a real package (not a symlink)
    - Builds the functions code
 
-This ensures the shared module is properly bundled with the functions when deploying to Cloud Functions.
+This ensures the shared module is properly bundled with the functions when deploying to Cloud
+Functions.
 
 See `.github/workflows/test-shared.yml` and `.github/workflows/deploy.yml` for details.
 
 ## Deployment to Cloud Functions
 
-When deploying to Firebase Cloud Functions, the shared module must be packaged as a tarball rather than using a symlink. This is because Firebase only uploads the `functions` directory, and symlinks to `../shared` would be broken in the cloud environment.
+When deploying to Firebase Cloud Functions, the shared module must be packaged as a tarball rather
+than using a symlink. This is because Firebase only uploads the `functions` directory, and symlinks
+to `../shared` would be broken in the cloud environment.
 
 The `functions/prepare-deploy.sh` script handles this automatically:
+
 1. Builds the shared module
 2. Creates a tarball with `npm pack`
 3. Installs the tarball into `functions/node_modules` as a real package
 4. Builds the functions code
 
-This predeploy script is automatically run by Firebase CLI before deployment (configured in `firebase.json`).
+This predeploy script is automatically run by Firebase CLI before deployment (configured in
+`firebase.json`).
 
 ## Type Safety
 
 The shared module uses a `GenericTimestamp` interface that is compatible with both:
+
 - `firebase/firestore` Timestamp (used in web)
 - `firebase-admin/firestore` Timestamp (used in functions)
 
@@ -101,6 +109,7 @@ This ensures type safety across both environments without requiring separate typ
 The shared module exports:
 
 ### Constants
+
 - `TWO_HOURS_IN_MS` - Duration constant for 2-hour time slots
 - `MODES` - Operating modes array (phone, cw, digital)
 - `BANDS` - Amateur radio bands array (LF, HF, VHF/UHF)
@@ -108,6 +117,7 @@ The shared module exports:
 - `SUPER_ADMIN_ID` - Super admin user ID with full system access
 
 ### Types
+
 - `EventInfo` - Event information structure
 - `EventInfoWithId` - Event info with ID field
 - `UserSettings` - User profile settings
@@ -116,4 +126,5 @@ The shared module exports:
 - `GenericTimestamp` - Compatible timestamp interface
 
 ### Functions
+
 - `shiftId(shift)` - Generate unique ID for a shift
