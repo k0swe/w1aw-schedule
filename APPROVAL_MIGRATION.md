@@ -4,11 +4,14 @@ This document describes the migration from global user approval status to per-ev
 
 ## Overview
 
-The application is transitioning from a single global approval status per user to event-specific approval status. This allows different event organizers to independently approve operators for their events.
+The application is transitioning from a single global approval status per user to event-specific
+approval status. This allows different event organizers to independently approve operators for their
+events.
 
 ## Data Model Changes
 
 ### Before (Legacy)
+
 ```
 /users/{userId}
   - status: 'Provisional' | 'Approved' | 'Declined'
@@ -17,11 +20,12 @@ The application is transitioning from a single global approval status per user t
 ```
 
 ### After (New - Implemented)
+
 ```
 /users/{userId}
   - (profile fields remain: callsign, email, name, etc.)
   - (status field deprecated but still present)
-  
+
 /events/{eventId}/approvals/{userId}
   - status: 'Applied' | 'Approved' | 'Declined'
   - approvedBy: string (admin uid)
@@ -34,25 +38,32 @@ The application is transitioning from a single global approval status per user t
 ## Migration Phases
 
 ### Phase 1: Foundation and Frontend (COMPLETED)
+
 **Status:** ✅ Completed
 
 **Changes:**
-- Added `EventApproval` interface to both `functions/src/shared-constants.ts` and `web/src/app/schedule/shared-constants.ts`
-- Updated Firestore security rules to support per-event approvals at `/events/{eventId}/approvals/{userId}`
+
+- Added `EventApproval` interface to both `functions/src/shared-constants.ts` and
+  `web/src/app/schedule/shared-constants.ts`
+- Updated Firestore security rules to support per-event approvals at
+  `/events/{eventId}/approvals/{userId}`
 - Updated all test cases for new rules and structure
 - Implemented frontend service changes in `UserSettingsService`
 - Updated `ApprovalTabsComponent` and `ApprovalListComponent` to require eventId
 - Removed backward compatibility - eventId is now required
 
 **Breaking Changes:**
+
 - No backward compatibility with old structure
 - All approval operations now require explicit eventId
 - Admin queries simplified (no collection group needed)
 
 ### Phase 2: Backend Functions (TODO)
+
 **Status:** 🔜 Future PR
 
 **Required Changes:**
+
 1. Update `userStatusChanged.ts` to handle per-event approvals
    - Listen for changes to `/events/{eventId}/approvals/{userId}` (new path)
    - Clear shifts only for the specific event where status changed
@@ -67,12 +78,15 @@ The application is transitioning from a single global approval status per user t
    - Function to sync legacy status field (if keeping for compatibility)
 
 ### Phase 3: Additional Frontend Updates (TODO)
+
 **Status:** 🔜 Future PR
 
 **Required Changes:**
+
 1. Update `ScheduleCellComponent`:
    - Check event-specific approval status for the current event
-   - Update line 113: `this.userSettings$.getValue()?.status` to check event approval using `getUserEventApproval(eventId)`
+   - Update line 113: `this.userSettings$.getValue()?.status` to check event approval using
+     `getUserEventApproval(eventId)`
 
 2. Update `UserSettingsComponent`:
    - Show all events user has applied to
@@ -81,10 +95,13 @@ The application is transitioning from a single global approval status per user t
    - Use the new `getUserEventApprovals()` method
 
 ### Phase 4: Data Migration (CRITICAL - TODO)
+
 **Status:** 🔜 URGENT - Required for production
 
 **Required Changes:**
+
 1. Create migration script/function:
+
    ```typescript
    async function migrateUserApprovals() {
      // For each user with a status field:
@@ -107,9 +124,11 @@ The application is transitioning from a single global approval status per user t
    - Keep old status field temporarily for rollback
 
 ### Phase 5: Cleanup (TODO)
+
 **Status:** 🔜 Future PR
 
 **Required Changes:**
+
 1. Remove legacy fields from `UserSettings` interface:
    - Remove `status`, `approvedBy`, `declinedBy` from shared-constants.ts
    - Remove from web/src/app/user-settings/user-settings.service.ts
@@ -125,14 +144,18 @@ The application is transitioning from a single global approval status per user t
 ## Security Considerations
 
 ### Firestore Rules
+
 The new rules ensure:
+
 - Users can only create approvals for themselves
 - Users cannot change their own approval status
 - Event admins can only approve users for their events
 - Admins from one event cannot access/modify approvals for other events
 
 ### Data Validation
+
 Frontend and backend should validate:
+
 - Status values are one of: 'Applied', 'Approved', 'Declined'
 - appliedAt timestamp is always set
 - statusChangedAt is set when status changes
@@ -142,17 +165,20 @@ Frontend and backend should validate:
 ## Testing Strategy
 
 ### Unit Tests
+
 - Test each service method with per-event approvals
 - Mock Firestore queries for eventApprovals subcollection
 - Verify eventId is passed correctly through all layers
 
 ### Integration Tests
+
 - Test approval workflow end-to-end for a single event
 - Test user applying for multiple events
 - Test admin approving users for multiple events
 - Test cross-event isolation
 
 ### Firestore Rules Tests
+
 - ✅ Already added in Phase 1
 - Run: `cd firestore && npm test`
 
@@ -176,6 +202,7 @@ If issues are discovered after deployment:
 ## Timeline
 
 Updated timeline:
+
 - **Phase 1:** ✅ Completed (Foundation + Frontend)
 - **Phase 2:** 1-2 weeks (backend functions)
 - **Phase 3:** 1 week (remaining frontend updates)
@@ -189,6 +216,7 @@ Total remaining time: 3-4 weeks
 ## Questions & Decisions
 
 ### Decided:
+
 - ✅ Use collection `/events/{eventId}/approvals/{userId}` for per-event data
 - ✅ Remove backward compatibility - require explicit eventId
 - ✅ Use event-specific admin checks in Firestore rules
@@ -196,6 +224,7 @@ Total remaining time: 3-4 weeks
 - ✅ Users must create approvals with status='Applied' only
 
 ### To Decide:
+
 - Should multiShift be per-event or global? (Currently global)
 - Should we auto-create approval when user first views an event schedule?
 - Should we send notifications when user applies for an event?

@@ -1,12 +1,15 @@
 # Next Steps After eventApprovals Migration
 
-This document outlines the critical next steps required after merging the eventApprovals data model changes.
+This document outlines the critical next steps required after merging the eventApprovals data model
+changes.
 
 ## ⚠️ CRITICAL: Data Migration Required
 
-**Before deploying this PR to production**, you MUST migrate existing approval data from the old structure to the new structure.
+**Before deploying this PR to production**, you MUST migrate existing approval data from the old
+structure to the new structure.
 
 ### Old Structure (Legacy)
+
 ```
 /users/{userId}
   - status: 'Provisional' | 'Approved' | 'Declined'
@@ -15,6 +18,7 @@ This document outlines the critical next steps required after merging the eventA
 ```
 
 ### New Structure (Current)
+
 ```
 /events/{eventId}/approvals/{userId}
   - status: 'Applied' | 'Approved' | 'Declined'
@@ -30,45 +34,45 @@ This document outlines the critical next steps required after merging the eventA
 Create a Cloud Function or script to run once:
 
 ```typescript
-import { getFirestore, Timestamp } from 'firebase-admin/firestore';
+import { getFirestore, Timestamp } from "firebase-admin/firestore";
 
 async function migrateApprovals() {
   const db = getFirestore();
-  const usersSnapshot = await db.collection('users').get();
-  
+  const usersSnapshot = await db.collection("users").get();
+
   // Get all events to create approvals for
-  const eventsSnapshot = await db.collection('events').get();
-  const eventIds = eventsSnapshot.docs.map(doc => doc.id);
-  
+  const eventsSnapshot = await db.collection("events").get();
+  const eventIds = eventsSnapshot.docs.map((doc) => doc.id);
+
   const batch = db.batch();
   let batchCount = 0;
-  
+
   for (const userDoc of usersSnapshot.docs) {
     const userData = userDoc.data();
     const userId = userDoc.id;
-    
+
     // Skip if no status field
     if (!userData.status) continue;
-    
+
     // Map old status to new status
-    let newStatus: 'Applied' | 'Approved' | 'Declined';
-    if (userData.status === 'Provisional') {
-      newStatus = 'Applied';
-    } else if (userData.status === 'Approved') {
-      newStatus = 'Approved';
-    } else if (userData.status === 'Declined') {
-      newStatus = 'Declined';
+    let newStatus: "Applied" | "Approved" | "Declined";
+    if (userData.status === "Provisional") {
+      newStatus = "Applied";
+    } else if (userData.status === "Approved") {
+      newStatus = "Approved";
+    } else if (userData.status === "Declined") {
+      newStatus = "Declined";
     } else {
       continue; // Skip unknown status
     }
-    
+
     // Determine which event(s) to create approvals for
     // You'll need to decide which event(s) each user should be associated with
     // For example, if all existing users are for a specific event:
     const eventId = eventIds[0]; // Or specify the appropriate event ID
-    
+
     const approvalRef = db.doc(`events/${eventId}/approvals/${userId}`);
-    
+
     // Create the approval document
     batch.set(approvalRef, {
       status: newStatus,
@@ -78,21 +82,21 @@ async function migrateApprovals() {
       statusChangedAt: userData.approvedBy || userData.declinedBy ? Timestamp.now() : null,
       userId: userId,
     });
-    
+
     batchCount++;
-    
+
     // Firestore batch limit is 500 operations
     if (batchCount >= 500) {
       await batch.commit();
       batchCount = 0;
     }
   }
-  
+
   // Commit remaining operations
   if (batchCount > 0) {
     await batch.commit();
   }
-  
+
   console.log(`Migration complete. Migrated ${usersSnapshot.size} users.`);
 }
 
@@ -129,27 +133,27 @@ migrateApprovals().catch(console.error);
 **Needed**: Listen to `/events/{eventId}/approvals/{userId}` instead
 
 ```typescript
-import { onDocumentUpdated } from 'firebase-functions/v2/firestore';
+import { onDocumentUpdated } from "firebase-functions/v2/firestore";
 
 export const eventApprovalChanged = onDocumentUpdated(
-  'events/{eventId}/approvals/{userId}',
+  "events/{eventId}/approvals/{userId}",
   async (event) => {
     const eventId = event.params.eventId;
     const userId = event.params.userId;
     const beforeData = event.data?.before.data();
     const afterData = event.data?.after.data();
-    
+
     // Clear shifts only for this specific event if status changed to Declined
-    if (afterData?.status === 'Declined' && beforeData?.status !== 'Declined') {
+    if (afterData?.status === "Declined" && beforeData?.status !== "Declined") {
       // Clear user's shifts for this event only
       const shiftsSnapshot = await admin
         .firestore()
         .collection(`events/${eventId}/shifts`)
-        .where('reservedBy', '==', userId)
+        .where("reservedBy", "==", userId)
         .get();
-      
+
       const batch = admin.firestore().batch();
-      shiftsSnapshot.forEach(doc => {
+      shiftsSnapshot.forEach((doc) => {
         batch.update(doc.ref, {
           reservedBy: null,
           reservedDetails: null,
@@ -157,18 +161,19 @@ export const eventApprovalChanged = onDocumentUpdated(
       });
       await batch.commit();
     }
-    
+
     // Send approval email
-    if (afterData?.status === 'Approved' && beforeData?.status !== 'Approved') {
+    if (afterData?.status === "Approved" && beforeData?.status !== "Approved") {
       // Send approval notification
     }
-  }
+  },
 );
 ```
 
 ### 2. Other Functions
 
-Review all functions that interact with user approval status and update them to query the new location.
+Review all functions that interact with user approval status and update them to query the new
+location.
 
 ## Frontend Updates Remaining
 
@@ -180,11 +185,9 @@ Currently checks `this.userSettings$.getValue()?.status` which uses the old glob
 
 ```typescript
 // In schedule-cell.component.ts, check approval for current event
-this.userSettingsService
-  .getUserEventApproval(this.eventId)
-  .subscribe((approval) => {
-    this.userApprovalStatus = approval?.status;
-  });
+this.userSettingsService.getUserEventApproval(this.eventId).subscribe((approval) => {
+  this.userApprovalStatus = approval?.status;
+});
 ```
 
 ### 2. UserSettingsComponent
