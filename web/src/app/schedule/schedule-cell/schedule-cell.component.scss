@@ -40,3 +40,13 @@ button {
   font-size: 14px;
   line-height: 1.5;
 }
+
+.booking-control {
+  flex: 1;
+  min-width: 0;
+
+  button:disabled {
+    // Hover and touch must reach the tooltip trigger, not the disabled button.
+    pointer-events: none;
+  }
+}

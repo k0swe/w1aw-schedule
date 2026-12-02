@@ -8,10 +8,11 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { User } from 'firebase/auth';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
+import { MatTooltip } from '@angular/material/tooltip';
+import { User } from 'firebase/auth';
 import { EventApproval, Shift, TWO_HOURS_IN_MS } from 'w1aw-schedule-shared';
 
 import { UserSettings } from '../../user-settings/user-settings.service';
@@ -30,6 +31,7 @@ import { ScheduleService } from '../schedule.service';
     MatIcon,
     MatMenu,
     MatMenuItem,
+    MatTooltip,
   ],
 })
 export class ScheduleCellComponent implements OnInit {
@@ -62,6 +64,7 @@ export class ScheduleCellComponent implements OnInit {
   }
 
   toggleShift() {
+    if (this.buttonDisabled()) return;
     const shift = this.shift();
     const userId = this.user?.uid;
     const userDetails = this.userSettings;
@@ -92,7 +95,7 @@ export class ScheduleCellComponent implements OnInit {
   }
 
   isReservedByUser(): boolean {
-    return this.shift()?.reservedBy == this.user?.uid;
+    return !!this.user && this.shift()?.reservedBy === this.user.uid;
   }
 
   isReservedByOther(): boolean {
@@ -113,44 +116,29 @@ export class ScheduleCellComponent implements OnInit {
     return this.timeslot.getTime() + TWO_HOURS_IN_MS <= this.currentTimeMs;
   }
 
+  unavailableReason(): string {
+    const shift = this.shift();
+    const uid = this.user?.uid;
+    if (this.isNotAllowed()) return 'Phone is not available on 30 m.';
+    if (this.isPastShift()) return 'This shift has ended.';
+    if (shift?.reservedBy && shift.reservedBy === uid) return '';
+    if (!shift) return 'This shift is not available.';
+    if (!uid) return 'Sign in to reserve a shift.';
+    if (!this.userSettings?.callsign)
+      return 'Set your callsign to reserve a shift.';
+    if (this.eventApproval?.status !== 'Approved')
+      return 'You need approval for this event.';
+    if (shift.reservedBy) return ''; // Preserve legacy exact-cell interactions.
+    const own = this.userShifts.find(
+      (s) => s.time.toMillis() === this.timeslot.getTime(),
+    );
+    return own && !this.eventApproval.multiShift
+      ? `You have ${own.band} m ${own.mode} reserved.`
+      : '';
+  }
+
   buttonDisabled(): boolean {
-    if (this.isNotAllowed()) {
-      return true;
-    }
-    if (this.isPastShift()) {
-      return true;
-    }
-    if (this.shift()?.reservedBy == this.user?.uid) {
-      // This user has reserved this shift, so they can cancel it
-      return false;
-    }
-    if (!this.userSettings?.callsign) {
-      // The user hasn't filled out their user profile
-      return true;
-    }
-    if (this.eventApproval?.status != 'Approved') {
-      // The user is not yet approved for this specific event
-      return true;
-    }
-    if (
-      !!this.shift()?.reservedBy &&
-      this.shift()?.reservedBy != this.user?.uid
-    ) {
-      // This shift is already reserved by someone else, but we want it to be primary color,
-      // and the service will stop it from being toggled
-      return false;
-    }
-    if (
-      !this.eventApproval?.multiShift &&
-      this.userShifts.some(
-        (s) => s.time.toDate().getTime() == this.timeslot.getTime(),
-      )
-    ) {
-      // This user has already reserved a different shift during this timeslot
-      return true;
-    }
-    // Otherwise, allow the user to reserve this shift!
-    return false;
+    return !!this.unavailableReason();
   }
 
   reserveFor(userId: string) {

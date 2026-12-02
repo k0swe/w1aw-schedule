@@ -1,6 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MatTooltip } from '@angular/material/tooltip';
 import { By } from '@angular/platform-browser';
-import { Firestore } from 'firebase/firestore';
+import { User } from 'firebase/auth';
+import { Firestore, Timestamp } from 'firebase/firestore';
 import { Functions } from 'firebase/functions';
 import { of } from 'rxjs';
 import { TWO_HOURS_IN_MS } from 'w1aw-schedule-shared';
@@ -40,6 +42,43 @@ describe('ScheduleCellComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('explains a single-shift limit on a focusable tooltip rather than marking the cell booked', () => {
+    const time = Timestamp.fromDate(component.timeslot);
+    component.shift.set({
+      time,
+      band: '20',
+      mode: 'phone',
+      reservedBy: null,
+      reservedDetails: null,
+    });
+    fixture.componentRef.setInput('currentTimeMs', time.toMillis());
+    fixture.componentRef.setInput('user', { uid: 'operator' } as User);
+    fixture.componentRef.setInput('userSettings', { callsign: 'W0AAA' });
+    fixture.componentRef.setInput('eventApproval', {
+      status: 'Approved',
+      appliedAt: time,
+    });
+    fixture.componentRef.setInput('userShifts', [
+      {
+        time,
+        band: '40',
+        mode: 'digital',
+        reservedBy: 'operator',
+        reservedDetails: null,
+      },
+    ]);
+    fixture.detectChanges();
+    const trigger = fixture.debugElement.query(By.directive(MatTooltip));
+    expect(trigger.injector.get(MatTooltip).message).toBe(
+      'You have 40 m digital reserved.',
+    );
+    expect(trigger.nativeElement.tabIndex).toBe(0);
+    const button = trigger.nativeElement.querySelector('button');
+    expect(button.disabled).toBe(true);
+    expect(button.textContent).toContain('unavailable');
+    expect(button.classList.contains('reserved-by-other')).toBe(false);
   });
 
   describe('isNotAllowed', () => {
