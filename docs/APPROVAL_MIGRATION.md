@@ -234,5 +234,5 @@ Total remaining time: 3-4 weeks
 ## References
 
 - [MULTI_EVENT_SUPPORT.md](./MULTI_EVENT_SUPPORT.md) - Multi-event architecture overview
-- [Firestore Security Rules](./firestore/firestore.rules) - Current security rules
-- [Firestore Tests](./firestore/firestore.spec.js) - Rules test suite
+- [Firestore Security Rules](../firestore/firestore.rules) - Current security rules
+- [Firestore Tests](../firestore/firestore.spec.js) - Rules test suite

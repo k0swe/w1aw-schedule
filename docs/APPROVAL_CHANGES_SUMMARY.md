@@ -142,8 +142,8 @@ Note: Tests may not run in CI environments due to emulator download restrictions
 
 - [APPROVAL_MIGRATION.md](./APPROVAL_MIGRATION.md) - Detailed migration guide
 - [MULTI_EVENT_SUPPORT.md](./MULTI_EVENT_SUPPORT.md) - Multi-event architecture
-- [firestore/firestore.rules](./firestore/firestore.rules) - Security rules
-- [firestore/firestore.spec.js](./firestore/firestore.spec.js) - Rules tests
+- [firestore/firestore.rules](../firestore/firestore.rules) - Security rules
+- [firestore/firestore.spec.js](../firestore/firestore.spec.js) - Rules tests
 
 ## Questions?
 

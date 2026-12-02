@@ -104,7 +104,7 @@ The application supports multiple events with separate schedules:
 - Services require an `eventId` parameter (no defaults)
 - Cloud functions require an `eventId` query parameter
 - The event selector in the sidebar allows users to switch between events
-- See MULTI_EVENT_SUPPORT.md for detailed architecture
+- See docs/MULTI_EVENT_SUPPORT.md for detailed architecture
 
 ## Building and Testing
 
@@ -175,7 +175,7 @@ The application uses GitHub Actions for automated deployment:
 - **Workflow**: `.github/workflows/deploy.yml`
 - **Authentication**: Workload Identity Federation (no service account keys)
 - **Triggers**: Push to `main` branch or manual workflow dispatch
-- See DEPLOYMENT.md for detailed WIF setup
+- See docs/DEPLOYMENT.md for detailed WIF setup
 
 ## Firebase Configuration
 
@@ -212,7 +212,7 @@ firebase functions:config:set discord.redirect_uri="..."
 ## Getting Help
 
 - Review README.md for development server setup
-- Check DEPLOYMENT.md for deployment configuration
-- See MULTI_EVENT_SUPPORT.md for multi-event architecture
+- Check docs/DEPLOYMENT.md for deployment configuration
+- See docs/MULTI_EVENT_SUPPORT.md for multi-event architecture
 - Examine existing code patterns before implementing new features
 - Follow Angular and Firebase best practices
