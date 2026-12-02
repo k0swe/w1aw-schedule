@@ -1,10 +1,10 @@
-# Proposal: one operator per band and per mode
+# Design: one operator per band and per mode
 
-**Status: for discussion.** Colorado is considering this policy. This document does not change application behavior, Firestore data, or any event's rules.
+**Status: selected by Colorado; not yet implemented.** Colorado has decided to use this policy. This document describes the design; it does not change application behavior, Firestore data, or any event's rules.
 
 ## What the policy means
 
-Today, each event has one shift document per UTC two-hour slot, band, and mode. Different band/mode pairs are independently bookable. Under the proposed `unique-band-and-mode` policy, a self-service booking conflicts with any other reservation in the same event and slot that uses the same band **or** the same mode.
+Today, each event has one shift document per UTC two-hour slot, band, and mode. Different band/mode pairs are independently bookable. Under the `unique-band-and-mode` policy, a self-service booking conflicts with any other reservation in the same event and slot that uses the same band **or** the same mode.
 
 - **Single-shift operators** can book only one shift per slot, and only on a band and mode with no conflicting reservations.
 - **Multi-shift approval lets operators book additional shifts that conflict only with their own reservations.** They can reuse a band or mode, but cannot book a shift that conflicts with another operator's reservation. For `unique-band-and-mode`, an exact band/mode pair is still a single cell, not a second booking. A band or mode remains reserved by an operator until their last reservation using it is cleared.
@@ -23,7 +23,7 @@ Without admin overrides, `phone`, `cw`, and `digital` allow at most three distin
 | Casey requests 20 m CW at 16:00 UTC | Unaffected by the 14:00 reservations |
 | An event admin assigns Casey to 10 m digital at 14:00 UTC | Allowed as an override; neither Ben nor Casey can now add a digital booking via self-service |
 
-## Recommendation: opt-in policy and a transactional slot record
+## Design: opt-in policy and a transactional slot record
 
 1. Add an event-level setting such as `reservationPolicy: 'band-mode-pair' | 'unique-band-and-mode'`. Treat a missing setting as legacy `band-mode-pair`; do not infer a policy from state, callsign, or event slug. Only a trusted admin workflow should enable it. Initially, allow opt-in only **before reservations open**.
 2. Keep the existing `events/{eventId}/shifts/{shiftId}` documents and their IDs. The grid still offers the existing band/mode combinations, subject to eligibility and conflicts; agenda and calendar queries can keep reading the same shift documents. Do not generate fewer shift documents: the valid combinations depend on what operators reserve.
@@ -53,8 +53,8 @@ Keep **reserved** (this cell actually has a booking) distinct from **unavailable
 | --- | --- |
 | Another operator booked this exact cell | “W0AAA has this shift reserved.” |
 | An otherwise eligible single-shift operator already has another booking in this slot | “You have 20 m digital reserved.” Include the band and mode even if the booking is outside the visible tab or band group. |
-| Under the proposed policy, Ben (multi-shift approved, 40 m digital) checks 20 m digital while Alice (W0AAA) has 20 m phone | “W0AAA has 20 m reserved.” Ben can reuse digital, but 20 m conflicts with Alice’s reservation. |
-| Under the proposed policy, the band is free but the mode conflicts with another operator’s reservation | “W0AAA has phone reserved.” |
+| Under `unique-band-and-mode`, Ben (multi-shift approved, 40 m digital) checks 20 m digital while Alice (W0AAA) has 20 m phone | “W0AAA has 20 m reserved.” Ben can reuse digital, but 20 m conflicts with Alice’s reservation. |
+| Under `unique-band-and-mode`, the band is free but the mode conflicts with another operator’s reservation | “W0AAA has phone reserved.” |
 | The cell cannot be booked for another reason | Give the actionable reason where possible, e.g. “This shift has ended,” “Phone is not available on 30 m,” or “You need approval for this event.” |
 
 Use a consistent priority when several reasons apply: show the exact-cell booking when present; for empty cells, show slot/pair validity and eligibility first, then the operator's single-shift limit, then band and mode conflicts (band first). A multi-shift operator’s own reservations should not be shown as conflicts that block self-service. If live occupancy is not yet available, show a loading or availability-unknown state rather than a misleading “open” or “reserved” state. Only use callsigns the schedule is already allowed to show; use “Another operator” if the callsign is missing or not visible, and “You” for the viewer's own blocking booking. Never display Firebase UIDs, private profiles, or approval notes.
@@ -67,6 +67,6 @@ Use the existing Angular Material stack (for example, `MatTooltip` on a trigger 
 - Verify exact UTC slot boundaries, event bounds, the inclusive stored event end, partial and last-booking release, stale writes, and atomicity. Verify an event admin can assign or replace a booking despite conflicts, lack of event approval, or self-service timing restrictions; the override must be recorded and block conflicting self-service bookings by other operators. Unauthorized callers, unapproved self-service callers, and direct client writes (including admin writes on enabled events) must be rejected.
 - UI tests: assert the single-shift, Ben/Alice band conflict, mode conflict, and missing-callsign examples. Verify blocked cells are not represented as booked and that reasons are available by pointer and keyboard. Conflicts show across hidden bands and modes, update live, and remain until the relevant competing reservations are cleared. An admin can still assign from the override UI. A self-service race lost to another browser shows the corresponding reason. Verify agenda, calendar, and legacy-event behavior are unchanged, and shift initialization cannot clear an opted-in booking.
 
-## Decisions before implementation
+## Rollout decision
 
 - Which future event should pilot the policy, and is pre-booking opt-in sufficient for the first release?
