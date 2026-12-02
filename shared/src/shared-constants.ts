@@ -1,3 +1,5 @@
+import type { ReservationPolicy } from './reservation-policy';
+
 // Shared constants and types for W1AW Schedule
 // This module is used by both the web app and cloud functions
 
@@ -32,6 +34,7 @@ export interface EventInfo {
   startTime: GenericTimestamp;
   endTime: GenericTimestamp;
   timeZoneId: string;
+  reservationPolicy?: ReservationPolicy;
   googleCalendarId?: string;
   /** Set while rerunCleanseAdif is running; cleared when combined.adi is ready. */
   rerunStartedAt?: GenericTimestamp;
@@ -53,6 +56,7 @@ export interface CreateEventInput {
   /** Two-hour UTC boundary; the backend subtracts one second for inclusive storage. */
   endTime: number;
   timeZoneId: string;
+  reservationPolicy?: ReservationPolicy;
   googleCalendarId?: string;
 }
 
@@ -105,6 +109,7 @@ export interface Shift {
   mode: string;
   // Firebase User ID
   reservedBy: string | null;
+  reservationVersion?: string;
   reservedDetails: UserSettings | null;
 }
 

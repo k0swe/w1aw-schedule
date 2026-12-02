@@ -5,8 +5,10 @@ const testing = require("@firebase/rules-unit-testing");
 const { initializeTestEnvironment, assertFails, assertSucceeds } = testing;
 
 const {
+  collection,
   doc,
   getDoc,
+  getDocs,
   setDoc,
   setLogLevel,
   deleteDoc,
@@ -305,6 +307,82 @@ describe("Shifts", () => {
       }),
     );
   });
+});
+
+describe("Server-managed reservation policies", () => {
+  const eventPath = "events/server-managed";
+  const adminUid = "event-admin";
+  const superAdminUid = "VAfZAw8GhJQodyTTCkXgilbqvoM2";
+  const openShift = { reservedBy: null, reservedDetails: null };
+
+  async function seedPolicy(policy) {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const fs = context.firestore();
+      await setDoc(doc(fs, eventPath), {
+        admins: [adminUid, superAdminUid],
+        reservationPolicy: policy,
+      });
+      await setDoc(doc(fs, `${eventPath}/shifts/open`), openShift);
+      await setDoc(doc(fs, `${eventPath}/shifts/booked`), {
+        reservedBy: "operator",
+      });
+    });
+  }
+
+  it("preserves self-service and admin updates for explicit band-mode-pair policy", async () => {
+    await seedPolicy("band-mode-pair");
+    const operator = testEnv.authenticatedContext("operator").firestore();
+    const admin = testEnv.authenticatedContext(adminUid).firestore();
+    await assertSucceeds(updateDoc(doc(operator, `${eventPath}/shifts/open`), {
+      reservedBy: "operator",
+    }));
+    await assertSucceeds(updateDoc(doc(admin, `${eventPath}/shifts/booked`), {
+      reservedBy: "replacement",
+    }));
+  });
+
+  for (const policy of ["unique-band-and-mode", "future-policy", null]) {
+    it(`blocks all direct shift writes for ${policy} while retaining signed-in reads`, async () => {
+      await seedPolicy(policy);
+      const operator = testEnv.authenticatedContext("operator").firestore();
+      const admin = testEnv.authenticatedContext(adminUid).firestore();
+      const superAdmin = testEnv.authenticatedContext(superAdminUid).firestore();
+      await assertSucceeds(getDoc(doc(operator, `${eventPath}/shifts/open`)));
+      await assertFails(updateDoc(doc(operator, `${eventPath}/shifts/open`), {
+        reservedBy: "operator",
+      }));
+      await assertFails(updateDoc(doc(operator, `${eventPath}/shifts/booked`), openShift));
+      for (const db of [admin, superAdmin]) {
+        await assertFails(updateDoc(doc(db, `${eventPath}/shifts/booked`), {
+          reservedBy: "replacement",
+        }));
+        await assertFails(deleteDoc(doc(db, `${eventPath}/shifts/booked`)));
+        await assertFails(setDoc(doc(db, `${eventPath}/shifts/missing`), openShift));
+        await assertFails(updateDoc(doc(db, eventPath), {
+          reservationPolicy: "band-mode-pair",
+        }));
+      }
+    });
+  }
+
+  for (const privateCollection of ["reservationSlots", "reservationAudit"]) {
+    it(`denies client reads and writes to ${privateCollection}`, async () => {
+      await seedPolicy("unique-band-and-mode");
+      const path = `${eventPath}/${privateCollection}`;
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await setDoc(doc(context.firestore(), `${path}/existing`), { internal: true });
+      });
+      for (const uid of [null, "operator", adminUid, superAdminUid]) {
+        const context = uid ? testEnv.authenticatedContext(uid) : testEnv.unauthenticatedContext();
+        const db = context.firestore();
+        await assertFails(getDoc(doc(db, `${path}/existing`)));
+        await assertFails(getDocs(collection(db, path)));
+        await assertFails(setDoc(doc(db, `${path}/new`), { internal: false }));
+        await assertFails(updateDoc(doc(db, `${path}/existing`), { internal: false }));
+        await assertFails(deleteDoc(doc(db, `${path}/existing`)));
+      }
+    });
+  }
 });
 
 describe("Multi-event support", () => {
@@ -745,6 +823,13 @@ describe("Per-event approval", () => {
         userId: "alice",
       }),
     );
+  });
+
+  it("should not allow an applicant to grant themselves multi-shift on creation", async () => {
+    const db = testEnv.authenticatedContext("applicant").firestore();
+    const approval = doc(db, "events", testEventId, "approvals", "applicant");
+    await assertFails(setDoc(approval, { status: "Applied", multiShift: true }));
+    await assertSucceeds(setDoc(approval, { status: "Applied" }));
   });
 
   it("should allow event admin to set multi-shift on a user's approval", async function () {

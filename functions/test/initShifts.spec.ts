@@ -1,7 +1,14 @@
 import * as assert from 'assert';
 import * as admin from 'firebase-admin';
 import { Timestamp } from 'firebase-admin/firestore';
-import { BANDS, MODES, shiftId, TWO_HOURS_IN_MS } from 'w1aw-schedule-shared';
+import { HttpsError } from 'firebase-functions/v2/https';
+import {
+  BANDS,
+  MODES,
+  shiftId,
+  TWO_HOURS_IN_MS,
+  UNIQUE_BAND_AND_MODE,
+} from 'w1aw-schedule-shared';
 
 import { initializeEventShifts } from '../src/initShifts';
 
@@ -119,9 +126,14 @@ describe('initShifts Firestore integration', function () {
   const id = 'initialization-test';
   const start = Date.parse('2027-05-27T00:00:00Z');
   const shiftsPerSlot = BANDS.length * MODES.length;
+  const failClosed = (error: unknown) =>
+    error instanceof HttpsError && error.code === 'failed-precondition';
   let db: FirebaseFirestore.Firestore;
   let event: FirebaseFirestore.DocumentReference;
 
+  function slot(time = start) {
+    return event.collection('reservationSlots').doc(String(time));
+  }
   function shift(time = start) {
     const data = {
       time: Timestamp.fromMillis(time),
@@ -145,12 +157,106 @@ describe('initShifts Firestore integration', function () {
     await event.set({
       startTime: Timestamp.fromMillis(start),
       endTime: Timestamp.fromMillis(start + 2 * TWO_HOURS_IN_MS - 1000),
+      reservationPolicy: UNIQUE_BAND_AND_MODE,
     });
   });
   afterEach(async () => db.recursiveDelete(event));
 
-  it('preserves legacy reservations and creates no private slot records', async () => {
+  it('creates canonical slots and every shift through the inclusive end', async () => {
+    assert.equal(await initializeEventShifts(db, id), 2 * shiftsPerSlot);
+    assert.deepEqual((await slot().get()).data(), { entries: {} });
+    assert.deepEqual((await slot(start + TWO_HOURS_IN_MS).get()).data(), {
+      entries: {},
+    });
+    assert.ok(!(await slot(start + 2 * TWO_HOURS_IN_MS).get()).exists);
+    assert.deepEqual((await shift().ref.get()).data(), shift().data);
+    assert.equal(
+      (await event.collection('shifts').get()).size,
+      2 * shiftsPerSlot,
+    );
+  });
+
+  it('never overwrites a booked shift or its slot entry on rerun', async () => {
+    await initializeEventShifts(db, id);
+    const { ref, data } = shift();
+    const booked = {
+      ...data,
+      reservedBy: 'operator',
+      reservedDetails: { callsign: 'W0AAA' },
+      reservationVersion: 'booked-version',
+    };
+    const entries = {
+      [ref.id]: {
+        band: data.band,
+        mode: data.mode,
+        reservedBy: 'operator',
+        callsign: 'W0AAA',
+        reservationVersion: booked.reservationVersion,
+      },
+    };
+    await db.batch().set(ref, booked).set(slot(), { entries }).commit();
+    const originalUpdate = (await slot().get()).updateTime;
+    assert.equal(await initializeEventShifts(db, id), 2 * shiftsPerSlot);
+    assert.deepEqual((await ref.get()).data(), booked);
+    assert.deepEqual((await slot().get()).data(), { entries });
+    assert.deepEqual((await slot().get()).updateTime, originalUpdate);
+  });
+
+  it('does not seed a missing slot over a pre-existing booked cell', async () => {
+    const { ref, data } = shift();
+    const booked = { ...data, reservedBy: 'operator', reservedDetails: {} };
+    await ref.create(booked);
+    await assert.rejects(() => initializeEventShifts(db, id), failClosed);
+    assert.deepEqual((await ref.get()).data(), booked);
+    assert.ok(!(await slot().get()).exists);
+    assert.equal((await event.collection('shifts').get()).size, 1);
+  });
+
+  it('leaves a mismatched slot untouched', async () => {
+    await initializeEventShifts(db, id);
+    const { ref } = shift();
+    await ref.update({ reservedBy: 'operator', reservedDetails: {} });
+    await assert.rejects(() => initializeEventShifts(db, id), failClosed);
+    assert.equal((await ref.get()).get('reservedBy'), 'operator');
+    assert.deepEqual((await slot().get()).data(), { entries: {} });
+  });
+
+  it('resumes after a failed later slot without recreating the first one', async () => {
+    const next = start + TWO_HOURS_IN_MS;
+    const stray = event.collection('shifts').doc('noncanonical-id');
+    await stray.create(shift(next).data);
+    await assert.rejects(() => initializeEventShifts(db, id), failClosed);
+    const first = await slot().get();
+    assert.ok(first.exists);
+    assert.ok(!(await slot(next).get()).exists);
+    assert.ok(!(await shift(next).ref.get()).exists);
+
+    await stray.delete();
+    assert.equal(await initializeEventShifts(db, id), 2 * shiftsPerSlot);
+    assert.deepEqual((await slot().get()).updateTime, first.updateTime);
+    assert.deepEqual((await slot(next).get()).data(), { entries: {} });
+  });
+
+  it('does not recreate a previously initialized slot if the whole grid is deleted', async () => {
+    await initializeEventShifts(db, id);
+    const batch = db.batch().delete(slot());
+    for (const cell of (
+      await event
+        .collection('shifts')
+        .where('time', '==', Timestamp.fromMillis(start))
+        .get()
+    ).docs) {
+      batch.delete(cell.ref);
+    }
+    await batch.commit();
+    await assert.rejects(() => initializeEventShifts(db, id), failClosed);
+    assert.ok(!(await slot().get()).exists);
+    assert.ok(!(await shift().ref.get()).exists);
+  });
+
+  it('preserves default policy reservations and creates no private slot records', async () => {
     await event.update({
+      reservationPolicy: admin.firestore.FieldValue.delete(),
       startTime: Timestamp.fromMillis(start + 227),
     });
     const { ref, data } = shift();
@@ -163,5 +269,12 @@ describe('initShifts Firestore integration', function () {
       (await event.collection('shifts').get()).size,
       2 * shiftsPerSlot,
     );
+  });
+
+  it('rejects unknown policy values without writing shifts', async () => {
+    await event.update({ reservationPolicy: null });
+    await assert.rejects(() => initializeEventShifts(db, id), failClosed);
+    assert.ok((await event.collection('shifts').get()).empty);
+    assert.ok((await event.collection('reservationSlots').get()).empty);
   });
 });
