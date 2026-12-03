@@ -176,22 +176,26 @@ server transaction, not the tooltip, remains authoritative.
 
 ## Schedule table extension: automatic booking
 
-This section describes the approved next UI iteration for `unique-band-and-mode`, not the current
-production grid. Events using `band-mode-pair` keep their existing grid and controls. The policy,
-booking records, and explicit admin override remain unchanged; the behavior below is for
-self-service only. Keep the existing admin assignment workflow available separately.
+Reuse the existing production schedule table, not a separate table or page. The **UTC**, **local
+time**, and **day/night** columns stay in place for both policies, with one row per two-hour slot.
+The event's reservation policy determines which reservation columns, controls, and booking behavior
+appear alongside them. This section describes the next UI iteration, not the current production
+behavior. The policy, booking records, and explicit admin override remain unchanged; keep the
+existing admin assignment workflow available separately.
 
 ### Table and filters
 
-- Keep one table row per two-hour slot. In place of the matrix of shift cells, use adjacent
-  **Modes** and **Bands** cells alongside the time columns. Put booking feedback beneath the band
-  choices; there is no separate **Reservations** column or **Reserve** / **Cancel** button.
-- Replace the band-group dropdown with independent **LF**, **Low HF**, **Hi HF**, and **VHF & UHF**
-  checkboxes above the table. Default to Low HF and Hi HF and remember the operator's choices. Modes
-  are always in each row; no mode dropdown is needed. The filters only control which bands are
-  displayed, never what is booked. Clear hidden, unsaved band choices so they cannot book invisibly.
-  Keep hidden bookings in the row's saved summary and in conflict checks. If no groups are selected,
-  prompt the operator to show a group.
+- **`band-mode-pair` (default):** Keep the existing band/mode grid, the band-group and mode
+  dropdowns, and the current per-cell reservation interactions.
+- **`unique-band-and-mode`:** Replace only the reservation grid columns with adjacent **Modes** and
+  **Bands** columns in the same table. Put booking feedback beneath the band choices; there is no
+  separate **Reservations** column or **Reserve** / **Cancel** button.
+- For `unique-band-and-mode`, replace the band-group dropdown with independent **LF**, **Low HF**,
+  **Hi HF**, and **VHF & UHF** checkboxes above the table. Default to Low HF and Hi HF and remember
+  the operator's choices. Modes are always in each row; no mode dropdown is needed. The filters only
+  control which bands are displayed, never what is booked. Clear hidden, unsaved band choices so
+  they cannot book invisibly. Keep hidden bookings in the row's saved summary and in conflict
+  checks. If no groups are selected, prompt the operator to show a group.
 - Disable bands and modes reserved by another operator in the same slot. Reuse the accessible
   tooltips above, e.g. “W0AAA has 20 m reserved.” This includes bookings from admin overrides and
   bookings on hidden bands. A filter must not affect authoritative availability.
@@ -249,11 +253,13 @@ failed destination claim must never release the original booking.
   and default-policy behavior are unchanged, and shift initialization cannot clear an opted-in
   booking.
 
-- Table extension tests: verify remembered filters, no writes from hiding bands, and disabled
-  choices based on hidden bookings. Verify one-axis drafts, deselection by mouse and keyboard,
-  automatic saves, atomic single-shift moves and failed-move recovery, and multi-shift cancellation
-  of matching visible and hidden bookings without changing unrelated bookings or adding new ones.
-  Confirm the existing `band-mode-pair` and admin workflows still work.
+- Table extension tests: verify both policies use the same table and preserve the UTC, local time,
+  and day/night columns while displaying only their own reservation columns and controls. Verify
+  remembered filters, no writes from hiding bands, and disabled choices based on hidden bookings.
+  Verify one-axis drafts, deselection by mouse and keyboard, automatic saves, atomic single-shift
+  moves and failed-move recovery, and multi-shift cancellation of matching visible and hidden
+  bookings without changing unrelated bookings or adding new ones. Confirm the existing
+  `band-mode-pair` and admin workflows still work.
 
 ## Rollout decision
 
