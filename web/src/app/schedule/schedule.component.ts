@@ -161,10 +161,7 @@ export class ScheduleComponent implements OnInit, OnDestroy {
   private readonly pickerRows = new Map<number, SlotPickerRow>();
 
   get showSlotPicker(): boolean {
-    // Keep the existing admin controls until their counterparts land.
-    return (
-      this.reservationPolicy === UNIQUE_BAND_AND_MODE && !this.cellIsAdmin()
-    );
+    return this.reservationPolicy === UNIQUE_BAND_AND_MODE;
   }
 
   displayedColumns(gridReady: boolean): string[] {

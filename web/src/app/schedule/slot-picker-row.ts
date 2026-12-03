@@ -2,7 +2,11 @@ import { signal } from '@angular/core';
 import type { ReservationBatchResult, Shift } from 'w1aw-schedule-shared';
 import { shiftId } from 'w1aw-schedule-shared';
 
-import type { PickerChange, PickerSelection } from './slot-picker-model';
+import type {
+  AdminSelection,
+  PickerChange,
+  PickerSelection,
+} from './slot-picker-model';
 
 export type PickerStatus = {
   kind: 'draft' | 'pending' | 'saved' | 'error';
@@ -12,6 +16,8 @@ export type PickerStatus = {
 /** Row-local state; neither picker cell owns or mutates the other's inputs. */
 export class SlotPickerRow {
   readonly pending = signal(false);
+  readonly adminStatus = signal<PickerStatus | undefined>(undefined);
+  readonly adminDraft = signal<AdminSelection>({});
   readonly status = signal<PickerStatus | undefined>(undefined);
   readonly draft = signal<PickerSelection | undefined>(undefined);
   private readonly acknowledged = signal(
