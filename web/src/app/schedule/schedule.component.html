@@ -25,6 +25,12 @@
               >
             }
           </div>
+          <mat-checkbox
+            [checked]="showReservations()"
+            (change)="setShowReservations($event.checked)"
+          >
+            Show reservations
+          </mat-checkbox>
         } @else {
           <mat-form-field appearance="fill">
             <mat-label>Band Group</mat-label>
@@ -118,6 +124,27 @@
               [bands]="visiblePickerBands()"
               [context]="gridContext"
             />
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="pickerReservations">
+          <th mat-header-cell *matHeaderCellDef>Reservations</th>
+          <td mat-cell *matCellDef="let time">
+            @if (reservationSummary(time); as operators) {
+              @if (operators.length) {
+                <ul class="reservation-summary">
+                  @for (operator of operators; track operator.uid) {
+                    <li>
+                      {{ operator.callsign || 'Unknown callsign' }} &ndash;
+                      {{ operator.pairs.join(', ') }}
+                    </li>
+                  }
+                </ul>
+              } @else {
+                No reservations
+              }
+            } @else {
+              Reservations unavailable
+            }
           </td>
         </ng-container>
         <tr

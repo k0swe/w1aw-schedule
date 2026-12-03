@@ -189,7 +189,10 @@ admin controls below are separate from self-service selection.
   dropdowns, and the current per-cell reservation interactions.
 - **`unique-band-and-mode`:** Replace only the reservation grid columns with adjacent **Modes** and
   **Bands** columns in the same table. Put booking feedback beneath the band choices; there is no
-  separate **Reservations** column or **Reserve** / **Cancel** button.
+  separate **Reserve** / **Cancel** button. Add a **Show reservations** checkbox beside the band
+  groups, off by default and remembered per event. When checked, append a read-only **Reservations**
+  column with one bullet per operator, listing their callsign and all booked pairs in the slot,
+  including hidden bands and any additional operators booked through admin overrides.
 - For `unique-band-and-mode`, replace the band-group dropdown with independent **LF**, **Low HF**,
   **Hi HF**, and **VHF & UHF** checkboxes above the table. Default to Low HF and Hi HF and remember
   the operator's choices. Modes are always in each row; no mode dropdown is needed. The filters only
