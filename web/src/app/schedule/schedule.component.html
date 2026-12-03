@@ -71,13 +71,6 @@
       </div>
     </mat-card-header>
     <mat-card-content>
-      @if (reservationPolicy === uniqueBandAndModePolicy) {
-        <p>
-          Self-service bookings cannot share a band or mode with another
-          operator. Multi-shift approval lets you reuse your own bands and
-          modes.
-        </p>
-      }
       <kel-reservation-grid
         #grid
         [table]="scheduleTable"

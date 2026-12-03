@@ -125,7 +125,6 @@ export class ScheduleComponent implements OnInit, OnDestroy {
 
   ONE_DAY_IN_MS = 24 * 60 * 60 * 1000;
   MODES = MODES;
-  readonly uniqueBandAndModePolicy = UNIQUE_BAND_AND_MODE;
   get gridContext() {
     return {
       currentTimeMs: this.currentTimeMs,
