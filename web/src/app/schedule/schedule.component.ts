@@ -6,6 +6,7 @@ import {
   Component,
   OnDestroy,
   OnInit,
+  computed,
   inject,
   signal,
 } from '@angular/core';
@@ -18,6 +19,7 @@ import {
   MatCardHeader,
   MatCardTitle,
 } from '@angular/material/card';
+import { MatCheckbox } from '@angular/material/checkbox';
 import { MatIcon } from '@angular/material/icon';
 import { MatFormField, MatLabel } from '@angular/material/input';
 import { MatOption, MatSelect } from '@angular/material/select';
@@ -69,6 +71,8 @@ import {
 } from '../user-settings/user-settings.service';
 import { ReservationGridComponent } from './reservation-grid.component';
 import { ScheduleService } from './schedule.service';
+import { SlotPickerCellComponent } from './slot-picker-cell.component';
+import { SlotPickerRow } from './slot-picker-row';
 import { SunCalculationService } from './sun-calculation.service';
 
 @Component({
@@ -95,6 +99,8 @@ import { SunCalculationService } from './sun-calculation.service';
     MatCellDef,
     MatCell,
     ReservationGridComponent,
+    MatCheckbox,
+    SlotPickerCellComponent,
     MatHeaderRowDef,
     MatHeaderRow,
     MatRowDef,
@@ -144,8 +150,77 @@ export class ScheduleComponent implements OnInit, OnDestroy {
     ['VHF & UHF', VHF_UHF_BANDS],
   ]);
   bandGroupNames = ['LF', 'Low HF', 'Hi HF', 'VHF & UHF'];
+  readonly pickerGroups = signal<string[]>(['Low HF', 'Hi HF']);
+  readonly visiblePickerBands = computed(() =>
+    this.bandGroupNames.flatMap((group) =>
+      this.pickerGroups().includes(group)
+        ? (this.bandGroups.get(group) ?? [])
+        : [],
+    ),
+  );
+  private readonly pickerRows = new Map<number, SlotPickerRow>();
+
+  get showSlotPicker(): boolean {
+    // Keep the existing admin controls until their counterparts land.
+    return (
+      this.reservationPolicy === UNIQUE_BAND_AND_MODE && !this.cellIsAdmin()
+    );
+  }
+
+  displayedColumns(gridReady: boolean): string[] {
+    return this.showSlotPicker
+      ? this.pickerColumns
+      : gridReady
+        ? this.columnsToDisplay
+        : this.sharedColumns;
+  }
+
+  pickerRow(time: Date): SlotPickerRow {
+    const key = time.getTime();
+    let row = this.pickerRows.get(key);
+    if (!row) {
+      row = new SlotPickerRow();
+      this.pickerRows.set(key, row);
+    }
+    return row;
+  }
+
+  setPickerGroup(group: string, checked: boolean): void {
+    this.pickerGroups.update((groups) =>
+      checked
+        ? [...new Set([...groups, group])]
+        : groups.filter((item) => item !== group),
+    );
+    try {
+      localStorage.setItem(
+        `w1aw_picker_groups_${this.eventId}`,
+        JSON.stringify(this.pickerGroups()),
+      );
+    } catch {
+      /* Storage is optional. */
+    }
+  }
+
+  private loadPickerGroups(): string[] {
+    try {
+      const stored: unknown = JSON.parse(
+        localStorage.getItem(`w1aw_picker_groups_${this.eventId}`) ?? 'null',
+      );
+      if (Array.isArray(stored))
+        return this.bandGroupNames.filter((group) => stored.includes(group));
+    } catch {
+      /* Fall back to the default groups. */
+    }
+    return ['Low HF', 'Hi HF'];
+  }
+
   userShifts$ = new BehaviorSubject<Shift[]>([]);
   readonly sharedColumns = ['utc', 'localTime', 'localTimeIcon'];
+  private readonly pickerColumns = [
+    ...this.sharedColumns,
+    'pickerModes',
+    'pickerBands',
+  ];
   columnsToDisplay: string[] = [];
   reservationPolicy?: ReservationPolicy;
   dayShifts = signal<Map<number, Shift[]> | undefined>(undefined);
@@ -230,6 +305,8 @@ export class ScheduleComponent implements OnInit, OnDestroy {
     this.reservationPolicy = undefined;
     this.dayQueryKey = undefined;
     this.dayShifts.set(undefined);
+    this.pickerRows.clear();
+    this.pickerGroups.set(this.loadPickerGroups());
     this.userShifts$.next([]);
 
     // Reset event-scoped shared cell state
@@ -490,7 +567,7 @@ export class ScheduleComponent implements OnInit, OnDestroy {
   }
 
   changeParams() {
-    this.columnsToDisplay = ['utc', 'localTime', 'localTimeIcon'];
+    this.columnsToDisplay = [...this.sharedColumns];
     for (let band of this.bandGroups.get(this.viewBandGroup)!) {
       this.columnsToDisplay.push(`${band}m ${this.viewMode}`);
     }
@@ -543,6 +620,7 @@ export class ScheduleComponent implements OnInit, OnDestroy {
     if (key === this.dayQueryKey) return;
     this.daySubscription?.unsubscribe();
     this.dayQueryKey = key;
+    this.pickerRows.clear();
     this.dayShifts.set(undefined);
     this.daySubscription = this.scheduleService
       .findDayShifts(this.eventId, this.viewDay, this.nextDay)

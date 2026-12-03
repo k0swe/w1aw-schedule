@@ -25,6 +25,13 @@ div.top-actions {
   display: flex;
   flex-direction: row;
   align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.band-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
 }
 
 mat-form-field {
