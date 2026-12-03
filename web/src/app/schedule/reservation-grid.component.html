@@ -1,0 +1,24 @@
+@for (band of BANDS; track band) {
+  @for (mode of MODES; track mode) {
+    <ng-container matColumnDef="{{ band }}m {{ mode }}">
+      <th mat-header-cell *matHeaderCellDef>{{ band }}m {{ mode }}</th>
+      <td mat-cell *matCellDef="let timeslot">
+        <kel-schedule-cell
+          [band]="band"
+          [currentTimeMs]="context().currentTimeMs"
+          [mode]="mode"
+          [timeslot]="timeslot"
+          [userShifts]="(context().userShifts$ | async) || []"
+          [eventId]="context().eventId"
+          [user]="context().cellUser()"
+          [userSettings]="context().cellUserSettings()"
+          [isAdmin]="context().cellIsAdmin()"
+          [approvedUsers]="context().cellApprovedUsers()"
+          [eventApproval]="context().cellEventApproval()"
+          [reservationPolicy]="context().reservationPolicy"
+          [slotShifts]="context().slotShifts(timeslot)"
+        />
+      </td>
+    </ng-container>
+  }
+}
