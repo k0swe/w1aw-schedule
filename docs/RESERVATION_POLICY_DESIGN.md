@@ -200,6 +200,15 @@ existing admin assignment workflow available separately.
   tooltips above, e.g. “W0AAA has 20 m reserved.” This includes bookings from admin overrides and
   bookings on hidden bands. A filter must not affect authoritative availability.
 
+### Component boundary
+
+Keep the table, row data source, and shared time columns in `ScheduleComponent`. Select the
+reservation column set there, and delegate its rendering and interactions to policy-specific
+components: reuse the existing schedule cells for `band-mode-pair`, and use dedicated mode and band
+picker cells for `unique-band-and-mode`. The two picker cells share one selection and save state per
+row so either cell can trigger the same atomic edit. Register the columns with the one shared
+Material table rather than rendering a separate table per policy.
+
 ### Selection and feedback
 
 - **Single-shift:** Use one radio selection per group. With only one choice, show **Not saved —
