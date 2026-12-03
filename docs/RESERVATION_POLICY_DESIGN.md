@@ -174,6 +174,108 @@ booking action operable just to show a tooltip. Re-evaluate the reason on reserv
 use the same plain-language explanations for a rejected booking when someone else wins a race. The
 server transaction, not the tooltip, remains authoritative.
 
+## Schedule table extension: automatic booking
+
+Reuse the existing production schedule table, not a separate table or page. The **UTC**, **local
+time**, and **day/night** columns stay in place for both policies, with one row per two-hour slot.
+The event's reservation policy determines which reservation columns, controls, and booking behavior
+appear alongside them. This section describes the next UI iteration, not the current production
+behavior. The policy, booking records, and server-side admin override rules remain unchanged. The
+admin controls below are separate from self-service selection.
+
+### Table and filters
+
+- **`band-mode-pair` (default):** Keep the existing band/mode grid, the band-group and mode
+  dropdowns, and the current per-cell reservation interactions.
+- **`unique-band-and-mode`:** Replace only the reservation grid columns with adjacent **Modes** and
+  **Bands** columns in the same table. Put booking feedback beneath the band choices; there is no
+  separate **Reservations** column or **Reserve** / **Cancel** button.
+- For `unique-band-and-mode`, replace the band-group dropdown with independent **LF**, **Low HF**,
+  **Hi HF**, and **VHF & UHF** checkboxes above the table. Default to Low HF and Hi HF and remember
+  the operator's choices. Modes are always in each row; no mode dropdown is needed. The filters only
+  control which bands are displayed, never what is booked. Clear hidden, unsaved band choices so
+  they cannot book invisibly. Keep hidden bookings in the row's saved summary and in conflict
+  checks. If no groups are selected, prompt the operator to show a group.
+- Disable bands and modes reserved by another operator in the same slot. Reuse the accessible
+  tooltips above, e.g. “W0AAA has 20 m reserved.” This includes bookings from admin overrides and
+  bookings on hidden bands. A filter must not affect authoritative availability.
+
+### Component boundary
+
+Keep the table, row data source, and shared time columns in `ScheduleComponent`. Select the
+reservation column set there, and delegate its rendering and interactions to policy-specific
+components: reuse the existing schedule cells for `band-mode-pair`, and use dedicated mode and band
+picker cells for `unique-band-and-mode`. The two picker cells share one selection and save state per
+row so either cell can trigger the same atomic edit. Register the columns with the one shared
+Material table rather than rendering a separate table per policy.
+
+### Selection and feedback
+
+- **Single-shift:** Use one radio selection per group. With only one choice, show **Not saved —
+  choose a band** or **Not saved — choose a mode**. A complete valid pair saves automatically.
+  Changing to a different available band or mode replaces the old booking atomically. Activating a
+  checked radio again (including by keyboard) clears that choice. If the pair is booked, it cancels
+  the booking and leaves the other choice as an unsaved draft. An invalid pair such as 30 m phone
+  never replaces an existing booking.
+- **Multi-shift:** Use checkboxes in both groups. Checking a band or mode saves each new valid
+  pairing of that choice with the selected, visible options on the opposite axis. Skip existing
+  bookings and invalid pairs such as 30 m phone, and explain invalid selections. Initialize checked
+  values from the operator's existing bookings without creating any additional pairs. Unchecking a
+  band or mode immediately cancels all of the operator's bookings in that row using it, including
+  bookings on hidden bands when unchecking a mode. It leaves unrelated bookings intact. In
+  particular, do not recompute the entire cross-product on uncheck: that could create unintended
+  bookings in a row whose saved pairs are sparse.
+- Show a distinct **Saving…**, **Moving…**, or **Canceling…** state while the row edit is in flight.
+  Only show **Saved** after acknowledgement, with the actual saved pairs. Keep any unsaved draft
+  distinct from existing bookings. On conflict or stale state, show the reason and restore the
+  confirmed selection, leaving existing bookings intact. Make status announcements and unavailable
+  reasons usable with keyboard, screen reader, and touch.
+
+### Admin assignment and cancellation
+
+- In the `unique-band-and-mode` table, put an admin-only callsign dropdown beside each mode and band
+  control. Never require a Firebase UID in the UI. The dropdown remains available even when the
+  adjacent self-service control is blocked by a reservation. The `band-mode-pair` admin controls
+  stay unchanged.
+- Split each menu into **Current reservations — cancel** and **Assignment candidates**. List the
+  callsigns with bookings that use that mode or band in the row under current reservations, even if
+  they are no longer approved. Use the existing approved-operator list for assignment candidates.
+  When a callsign qualifies for both sections, label the actions distinctly, for example **Cancel
+  W0AAA — 20 m Phone, 40 m Phone** and **Assign W0AAA**.
+- Selecting a current reservation callsign immediately clears that operator's matching bookings in
+  the slot for that mode or band; no second dropdown selection is needed. Under **Phone**, clearing
+  W0AAA cancels their phone bookings across bands (including hidden bands), but not their CW
+  bookings or anyone else's phone bookings. Under **20 m**, it cancels only their 20 m bookings.
+  This is a separate admin clear action, never an assignment draft. Clear any pending assignment
+  draft for the row so it cannot accidentally complete after a cancellation.
+- For a clear, show **Canceling…** with the callsign and affected pairs, then **Canceled** only
+  after acknowledgement. Apply authorization, reservation version checks, and auditing to all
+  affected bookings in a single transaction. If any target changed, clear none and show why.
+- Keep an admin assignment draft per row, independent of the admin's self-service selections. The
+  admin chooses one mode and one band in either order. The first selection does not write: for
+  example, show **Not assigned — W0CCC: Phone. Choose W0CCC on a band.** If the callsigns differ,
+  show both and prompt the admin to choose the same callsign. A draft can be cleared, and hiding its
+  selected band clears the draft without changing a booking.
+- When both dropdowns select the same operator, dispatch one explicit admin assignment for that
+  exact pair, not a series of writes or a self-service move. It may override a band or mode conflict
+  or replace an existing booking on that pair, but does not touch any other bookings. Use the
+  existing server-side authorization, expected version check, and audit trail.
+- During the request, show **Assigning…** or **Replacing…** with the callsign and pair. Disable
+  further edits in that row until it settles. Only report **Assigned: 20 m Phone to W0CCC** after
+  acknowledgement, including the replaced callsign when applicable. If the booking changed or the
+  write failed, report **Not assigned** with a reason; do not overwrite a newer booking. Keep each
+  dropdown named for its choice and slot, and announce the status accessibly.
+
+### Atomic row edits
+
+Use one authenticated Firestore transaction for an edit that adds or removes multiple pairs. In
+particular, do not move a single-shift booking by calling cancel and reserve separately. Check the
+expected reservation versions, current eligibility, and the proposed result against the live slot
+state, excluding only the operator's reservations being removed by that same edit. If any change
+fails validation, write nothing. Otherwise update the affected shift documents and matching slot
+entries together. Keep the existing event scope, stale-write protection, and conflict rules. A
+failed destination claim must never release the original booking.
+
 ## Acceptance checks
 
 - Emulator tests: competing self-service requests from different operators for the same band or the
@@ -194,6 +296,18 @@ server transaction, not the tooltip, remains authoritative.
   self-service race lost to another browser shows the corresponding reason. Verify agenda, calendar,
   and default-policy behavior are unchanged, and shift initialization cannot clear an opted-in
   booking.
+
+- Table extension tests: verify both policies use the same table and preserve the UTC, local time,
+  and day/night columns while displaying only their own reservation columns and controls. Verify
+  remembered filters, no writes from hiding bands, and disabled choices based on hidden bookings.
+  Verify one-axis drafts, deselection by mouse and keyboard, automatic saves, atomic single-shift
+  moves and failed-move recovery, and multi-shift cancellation of matching visible and hidden
+  bookings without changing unrelated bookings or adding new ones. Confirm the existing
+  `band-mode-pair` workflows still work. For admin assignment, verify that non-admins do not see the
+  dropdowns, either selection order works, incomplete or mismatched callsigns cause no write, and a
+  matching pair replaces only the exact booking. Verify that one selection in the cancellation
+  section clears only the selected operator’s matching bookings, including hidden bands, and that
+  stale assignments and clears fail safely.
 
 ## Rollout decision
 
