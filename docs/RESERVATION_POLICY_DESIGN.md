@@ -174,6 +174,60 @@ booking action operable just to show a tooltip. Re-evaluate the reason on reserv
 use the same plain-language explanations for a rejected booking when someone else wins a race. The
 server transaction, not the tooltip, remains authoritative.
 
+## Schedule table extension: automatic booking
+
+This section describes the approved next UI iteration for `unique-band-and-mode`, not the current
+production grid. Events using `band-mode-pair` keep their existing grid and controls. The policy,
+booking records, and explicit admin override remain unchanged; the behavior below is for
+self-service only. Keep the existing admin assignment workflow available separately.
+
+### Table and filters
+
+- Keep one table row per two-hour slot. In place of the matrix of shift cells, use adjacent
+  **Modes** and **Bands** cells alongside the time columns. Put booking feedback beneath the band
+  choices; there is no separate **Reservations** column or **Reserve** / **Cancel** button.
+- Replace the band-group dropdown with independent **LF**, **Low HF**, **Hi HF**, and **VHF & UHF**
+  checkboxes above the table. Default to Low HF and Hi HF and remember the operator's choices. Modes
+  are always in each row; no mode dropdown is needed. The filters only control which bands are
+  displayed, never what is booked. Clear hidden, unsaved band choices so they cannot book invisibly.
+  Keep hidden bookings in the row's saved summary and in conflict checks. If no groups are selected,
+  prompt the operator to show a group.
+- Disable bands and modes reserved by another operator in the same slot. Reuse the accessible
+  tooltips above, e.g. “W0AAA has 20 m reserved.” This includes bookings from admin overrides and
+  bookings on hidden bands. A filter must not affect authoritative availability.
+
+### Selection and feedback
+
+- **Single-shift:** Use one radio selection per group. With only one choice, show **Not saved —
+  choose a band** or **Not saved — choose a mode**. A complete valid pair saves automatically.
+  Changing to a different available band or mode replaces the old booking atomically. Activating a
+  checked radio again (including by keyboard) clears that choice. If the pair is booked, it cancels
+  the booking and leaves the other choice as an unsaved draft. An invalid pair such as 30 m phone
+  never replaces an existing booking.
+- **Multi-shift:** Use checkboxes in both groups. Checking a band or mode saves each new valid
+  pairing of that choice with the selected, visible options on the opposite axis. Skip existing
+  bookings and invalid pairs such as 30 m phone, and explain invalid selections. Initialize checked
+  values from the operator's existing bookings without creating any additional pairs. Unchecking a
+  band or mode immediately cancels all of the operator's bookings in that row using it, including
+  bookings on hidden bands when unchecking a mode. It leaves unrelated bookings intact. In
+  particular, do not recompute the entire cross-product on uncheck: that could create unintended
+  bookings in a row whose saved pairs are sparse.
+- Show a distinct **Saving…**, **Moving…**, or **Canceling…** state while the row edit is in flight.
+  Only show **Saved** after acknowledgement, with the actual saved pairs. Keep any unsaved draft
+  distinct from existing bookings. On conflict or stale state, show the reason and restore the
+  confirmed selection, leaving existing bookings intact. Make status announcements and unavailable
+  reasons usable with keyboard, screen reader, and touch.
+
+### Atomic row edits
+
+Use one authenticated Firestore transaction for an edit that adds or removes multiple pairs. In
+particular, do not move a single-shift booking by calling cancel and reserve separately. Check the
+expected reservation versions, current eligibility, and the proposed result against the live slot
+state, excluding only the operator's reservations being removed by that same edit. If any change
+fails validation, write nothing. Otherwise update the affected shift documents and matching slot
+entries together. Keep the existing event scope, stale-write protection, and conflict rules. A
+failed destination claim must never release the original booking.
+
 ## Acceptance checks
 
 - Emulator tests: competing self-service requests from different operators for the same band or the
@@ -194,6 +248,12 @@ server transaction, not the tooltip, remains authoritative.
   self-service race lost to another browser shows the corresponding reason. Verify agenda, calendar,
   and default-policy behavior are unchanged, and shift initialization cannot clear an opted-in
   booking.
+
+- Table extension tests: verify remembered filters, no writes from hiding bands, and disabled
+  choices based on hidden bookings. Verify one-axis drafts, deselection by mouse and keyboard,
+  automatic saves, atomic single-shift moves and failed-move recovery, and multi-shift cancellation
+  of matching visible and hidden bookings without changing unrelated bookings or adding new ones.
+  Confirm the existing `band-mode-pair` and admin workflows still work.
 
 ## Rollout decision
 
