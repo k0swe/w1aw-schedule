@@ -10,7 +10,6 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { User } from 'firebase/auth';
 import { MatButton } from '@angular/material/button';
 import {
   MatCard,
@@ -36,7 +35,8 @@ import {
   MatTable,
 } from '@angular/material/table';
 import { ActivatedRoute, Router } from '@angular/router';
-import { BehaviorSubject, Subject, interval, merge } from 'rxjs';
+import { User } from 'firebase/auth';
+import { BehaviorSubject, Subject, Subscription, interval, merge } from 'rxjs';
 import {
   distinctUntilChanged,
   filter,
@@ -53,8 +53,10 @@ import {
   LF_BANDS,
   LOW_HF_BANDS,
   MODES,
+  ReservationPolicy,
   Shift,
   TWO_HOURS_IN_MS,
+  UNIQUE_BAND_AND_MODE,
   VHF_UHF_BANDS,
 } from 'w1aw-schedule-shared';
 
@@ -62,13 +64,13 @@ import { environment } from '../../environments/environment';
 import { AuthenticationService } from '../authentication/authentication.service';
 import { EventInfoService } from '../event-info/event-info.service';
 import { getLocalTimeZoneLabel } from '../timezone-utils';
-import { ScheduleCellComponent } from './schedule-cell/schedule-cell.component';
-import { ScheduleService } from './schedule.service';
-import { SunCalculationService } from './sun-calculation.service';
 import {
   UserSettings,
   UserSettingsService,
 } from '../user-settings/user-settings.service';
+import { ScheduleCellComponent } from './schedule-cell/schedule-cell.component';
+import { ScheduleService } from './schedule.service';
+import { SunCalculationService } from './sun-calculation.service';
 
 @Component({
   selector: 'kel-schedule',
@@ -119,6 +121,7 @@ export class ScheduleComponent implements OnInit, OnDestroy {
 
   ONE_DAY_IN_MS = 24 * 60 * 60 * 1000;
   MODES = MODES;
+  readonly uniqueBandAndModePolicy = UNIQUE_BAND_AND_MODE;
   BANDS = BANDS;
   currentTimeMs = Date.now();
   timeSlots: Date[] = [];
@@ -131,6 +134,11 @@ export class ScheduleComponent implements OnInit, OnDestroy {
   bandGroupNames = ['LF', 'Low HF', 'Hi HF', 'VHF & UHF'];
   userShifts$ = new BehaviorSubject<Shift[]>([]);
   columnsToDisplay: string[] = [];
+  reservationPolicy?: ReservationPolicy;
+  dayShifts = signal<Map<number, Shift[]> | undefined>(undefined);
+  readonly emptySlot: Shift[] = [];
+  private daySubscription?: Subscription;
+  private dayQueryKey?: string;
   eventId: string = '';
   eventStartTime: Date = new Date(); // Set from event info
   eventEndTime: Date = new Date(); // Set from event info
@@ -206,6 +214,10 @@ export class ScheduleComponent implements OnInit, OnDestroy {
   private initializeComponent() {
     // Cancel subscriptions from any previous event before creating new ones
     this.reinit$.next();
+    this.reservationPolicy = undefined;
+    this.dayQueryKey = undefined;
+    this.dayShifts.set(undefined);
+    this.userShifts$.next([]);
 
     // Reset event-scoped shared cell state
     this.cellIsAdmin.set(false);
@@ -253,10 +265,13 @@ export class ScheduleComponent implements OnInit, OnDestroy {
             console.warn(
               '[ScheduleComponent] Event data incomplete (missing startTime or endTime);',
               'schedule will not render.',
-              'eventId:', this.eventId,
+              'eventId:',
+              this.eventId,
             );
             return;
           }
+
+          this.reservationPolicy = eventInfo.reservationPolicy;
 
           // Use exact times from event info (no normalization)
           this.eventStartTime = eventInfo.startTime.toDate();
@@ -332,7 +347,9 @@ export class ScheduleComponent implements OnInit, OnDestroy {
       .getApprovedUsers(this.eventId)
       .pipe(
         map((users) =>
-          users.sort((a, b) => a.callsign!.localeCompare(b.callsign!)),
+          users.sort((a, b) =>
+            (a.callsign ?? '').localeCompare(b.callsign ?? ''),
+          ),
         ),
         takeUntil(merge(this.destroy$, this.reinit$)),
       )
@@ -468,7 +485,12 @@ export class ScheduleComponent implements OnInit, OnDestroy {
     let dateString = isoString.substring(0, isoString.indexOf('T'));
     // Save current params to localStorage for this event
     if (this.eventId) {
-      this.saveScheduleParams(this.eventId, dateString, this.viewBandGroup, this.viewMode);
+      this.saveScheduleParams(
+        this.eventId,
+        dateString,
+        this.viewBandGroup,
+        this.viewMode,
+      );
     }
     // Only navigate if the query params actually changed to avoid flooding NavigationEnd
     const currentParams = this.route.snapshot.queryParams;
@@ -487,6 +509,7 @@ export class ScheduleComponent implements OnInit, OnDestroy {
     }
     this.timeSlots = [];
     this.updatePrevNextDays();
+    this.watchDayShifts();
     for (
       let timeSlot = this.viewDay;
       timeSlot < this.nextDay;
@@ -494,6 +517,44 @@ export class ScheduleComponent implements OnInit, OnDestroy {
     ) {
       this.timeSlots.push(timeSlot);
     }
+  }
+
+  private watchDayShifts(): void {
+    if (this.reservationPolicy !== UNIQUE_BAND_AND_MODE) {
+      this.daySubscription?.unsubscribe();
+      this.dayQueryKey = undefined;
+      this.dayShifts.set(undefined);
+      return;
+    }
+    const key = `${this.eventId}:${this.viewDay.getTime()}`;
+    if (key === this.dayQueryKey) return;
+    this.daySubscription?.unsubscribe();
+    this.dayQueryKey = key;
+    this.dayShifts.set(undefined);
+    this.daySubscription = this.scheduleService
+      .findDayShifts(this.eventId, this.viewDay, this.nextDay)
+      .pipe(takeUntil(merge(this.destroy$, this.reinit$)))
+      .subscribe({
+        next: (shifts) => {
+          const slots = new Map<number, Shift[]>();
+          for (const shift of shifts) {
+            const time = shift.time.toMillis();
+            const slot = slots.get(time) ?? [];
+            slot.push(shift);
+            slots.set(time, slot);
+          }
+          this.dayShifts.set(slots);
+        },
+        error: () => {
+          this.dayQueryKey = undefined;
+          this.dayShifts.set(undefined);
+        },
+      });
+  }
+
+  slotShifts(time: Date): Shift[] | undefined {
+    const slots = this.dayShifts();
+    return slots && (slots.get(time.getTime()) ?? this.emptySlot);
   }
 
   dayNightIcon(timeSlot: Date) {

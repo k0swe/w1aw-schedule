@@ -56,6 +56,13 @@
       </div>
     </mat-card-header>
     <mat-card-content>
+      @if (reservationPolicy === uniqueBandAndModePolicy) {
+        <p>
+          Self-service bookings cannot share a band or mode with another
+          operator. Multi-shift approval lets you reuse your own bands and
+          modes.
+        </p>
+      }
       <table mat-table [dataSource]="timeSlots">
         <ng-container matColumnDef="utc">
           <th mat-header-cell *matHeaderCellDef>UTC</th>
@@ -92,6 +99,8 @@
                   [isAdmin]="cellIsAdmin()"
                   [approvedUsers]="cellApprovedUsers()"
                   [eventApproval]="cellEventApproval()"
+                  [reservationPolicy]="reservationPolicy"
+                  [slotShifts]="slotShifts(timeslot)"
                 />
               </td>
             </ng-container>

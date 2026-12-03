@@ -4,9 +4,13 @@ import { provideRouter } from '@angular/router';
 import { Auth } from 'firebase/auth';
 import { Firestore, Timestamp } from 'firebase/firestore';
 import { Functions } from 'firebase/functions';
-import { BehaviorSubject, of } from 'rxjs';
+import { BehaviorSubject, Subject, of } from 'rxjs';
 import type { MockedObject } from 'vitest';
-import { EventInfoWithId } from 'w1aw-schedule-shared';
+import {
+  EventInfoWithId,
+  Shift,
+  UNIQUE_BAND_AND_MODE,
+} from 'w1aw-schedule-shared';
 
 import { AuthenticationService } from '../authentication/authentication.service';
 import { EventInfoService } from '../event-info/event-info.service';
@@ -29,6 +33,7 @@ describe('ScheduleComponent', () => {
     const firestoreMock = {} as Firestore;
     const functionsMock = {} as Functions;
     const scheduleServiceMock = {
+      findDayShifts: vi.fn().mockName('ScheduleService.findDayShifts'),
       findUserShifts: vi.fn().mockName('ScheduleService.findUserShifts'),
       findShift: vi.fn().mockName('ScheduleService.findShift'),
     } as unknown as MockedObject<ScheduleService>;
@@ -96,6 +101,40 @@ describe('ScheduleComponent', () => {
         { provide: ActivatedRoute, useValue: activatedRouteMock },
       ],
     }).compileComponents();
+  });
+
+  it('shares all bands and modes in a day and discards old day availability on navigation', () => {
+    mockEventInfo.reservationPolicy = UNIQUE_BAND_AND_MODE;
+    const service = TestBed.inject(
+      ScheduleService,
+    ) as MockedObject<ScheduleService>;
+    const first = new Subject<Shift[]>();
+    const second = new Subject<Shift[]>();
+    service.findDayShifts
+      .mockReturnValueOnce(first)
+      .mockReturnValueOnce(second);
+    fixture = TestBed.createComponent(ScheduleComponent);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+    const day = component.viewDay;
+    const shift: Shift = {
+      band: '80',
+      mode: 'digital',
+      time: Timestamp.fromDate(day),
+      reservedBy: 'other',
+      reservedDetails: { callsign: 'W0AAA' },
+    };
+    expect(component.slotShifts(day)).toBeUndefined();
+    first.next([shift]);
+    expect(component.slotShifts(day)).toEqual([shift]);
+    expect(service.findShift).not.toHaveBeenCalled();
+    component.changeParams();
+    expect(service.findDayShifts).toHaveBeenCalledTimes(1);
+    component.goToPrevDay();
+    expect(first.observed).toBe(false);
+    expect(component.slotShifts(day)).toBeUndefined();
+    second.next([]);
+    expect(component.slotShifts(component.viewDay)).toEqual([]);
   });
 
   it('should create', async () => {
@@ -259,7 +298,9 @@ describe('ScheduleComponent', () => {
       );
       expect(component.googleCalendarLink).toContain('ctz=America%2FDenver');
       expect(component.googleCalendarLink).toContain('mode=WEEK');
-      expect(component.googleCalendarLink).toContain('dates=20260527%2F20260602');
+      expect(component.googleCalendarLink).toContain(
+        'dates=20260527%2F20260602',
+      );
     });
 
     it('should set googleCalendarLink to undefined when googleCalendarId is missing', async () => {

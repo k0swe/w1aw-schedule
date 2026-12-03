@@ -8,12 +8,13 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
-import { Observable, from, of } from 'rxjs';
-import { catchError, switchMap } from 'rxjs/operators';
-import { Shift, shiftId } from 'w1aw-schedule-shared';
+import { httpsCallable } from 'firebase/functions';
+import { Observable, defer, from, of } from 'rxjs';
+import { catchError, map, switchMap } from 'rxjs/operators';
+import { ReservationRequest, Shift, shiftId } from 'w1aw-schedule-shared';
 
 import { AuthenticationService } from '../authentication/authentication.service';
-import { collectionData, docData } from '../firebase-rxjs';
+import { FUNCTIONS, collectionData, docData } from '../firebase-rxjs';
 import { UserSettings } from '../user-settings/user-settings.service';
 
 @Injectable({
@@ -21,6 +22,7 @@ import { UserSettings } from '../user-settings/user-settings.service';
 })
 export class ScheduleService {
   private firestore = inject(Firestore);
+  private functions = inject(FUNCTIONS);
   private authenticationService = inject(AuthenticationService);
 
   private removeUndefinedValues<T extends object>(value: T): T {
@@ -113,6 +115,25 @@ export class ScheduleService {
         return from(updateDoc(eventsDocRef, updateData).then(() => undefined));
       }),
     );
+  }
+
+  mutateReservation(request: ReservationRequest): Observable<void> {
+    return defer(() =>
+      httpsCallable<ReservationRequest, unknown>(
+        this.functions,
+        'mutateReservation',
+      )(request),
+    ).pipe(map(() => undefined));
+  }
+
+  findDayShifts(eventId: string, start: Date, end: Date): Observable<Shift[]> {
+    return collectionData(
+      query(
+        collection(this.firestore, 'events', eventId, 'shifts'),
+        where('time', '>=', Timestamp.fromDate(start)),
+        where('time', '<', Timestamp.fromDate(end)),
+      ),
+    ) as Observable<Shift[]>;
   }
 
   findUserShifts(uid: string, eventId: string): Observable<Shift[]> {
