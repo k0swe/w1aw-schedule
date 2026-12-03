@@ -10,7 +10,12 @@ import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { Router } from '@angular/router';
-import { CreateEventResult, TWO_HOURS_IN_MS } from 'w1aw-schedule-shared';
+import {
+  CreateEventResult,
+  ReservationPolicy,
+  TWO_HOURS_IN_MS,
+  UNIQUE_BAND_AND_MODE,
+} from 'w1aw-schedule-shared';
 
 import { CreateEventService } from './create-event.service';
 
@@ -36,6 +41,7 @@ export class CreateEventComponent {
   saving = signal(false);
   error = signal('');
   createdEvent = signal<CreateEventResult | null>(null);
+  readonly uniqueBandAndMode = UNIQUE_BAND_AND_MODE;
   form = this.fb.nonNullable.group({
     name: ['', [Validators.required, Validators.maxLength(200)]],
     slug: [
@@ -57,6 +63,7 @@ export class CreateEventComponent {
     ],
     admins: [''],
     googleCalendarId: ['', Validators.maxLength(500)],
+    reservationPolicy: this.fb.nonNullable.control<'' | ReservationPolicy>(''),
   });
 
   async createEvent(): Promise<void> {
@@ -69,7 +76,7 @@ export class CreateEventComponent {
       );
       return;
     }
-    const value = this.form.getRawValue();
+    const { reservationPolicy, ...value } = this.form.getRawValue();
     // datetime-local intentionally represents UTC, not the browser's timezone.
     const startTime = Date.parse(`${value.startTime}Z`);
     const endTime = Date.parse(`${value.endTime}Z`);
@@ -101,6 +108,7 @@ export class CreateEventComponent {
         startTime,
         endTime,
         admins: value.admins.split(/[\s,]+/).filter(Boolean),
+        ...(reservationPolicy ? { reservationPolicy } : {}),
       });
       this.createdEvent.set(event);
       this.form.disable();

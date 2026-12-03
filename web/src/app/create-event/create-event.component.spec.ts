@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
+import { UNIQUE_BAND_AND_MODE } from 'w1aw-schedule-shared';
 
 import { CreateEventComponent } from './create-event.component';
 import { CreateEventService } from './create-event.service';
@@ -50,6 +51,21 @@ describe('CreateEventComponent', () => {
     ).toBe(8);
   });
 
+  it('offers opt-in at creation and saves it when selected', async () => {
+    component.form.patchValue(validForm);
+    const selector: HTMLSelectElement = fixture.nativeElement.querySelector(
+      'select[formControlName=reservationPolicy]',
+    );
+    expect(selector.value).toBe('');
+    expect(selector.selectedOptions[0].textContent).toContain('(default)');
+    selector.value = UNIQUE_BAND_AND_MODE;
+    selector.dispatchEvent(new Event('change'));
+    await component.createEvent();
+    expect(createEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ reservationPolicy: UNIQUE_BAND_AND_MODE }),
+    );
+  });
+
   it('explains inclusive end storage', () => {
     expect(fixture.nativeElement.textContent).toContain(
       'saved one second before',
@@ -63,7 +79,7 @@ describe('CreateEventComponent', () => {
   });
 
   it('sends UTC timestamps and parsed admin UIDs to the backend', async () => {
-    component.form.setValue(validForm);
+    component.form.patchValue(validForm);
     await component.createEvent();
     expect(createEvent).toHaveBeenCalledWith({
       ...validForm,
@@ -92,7 +108,7 @@ describe('CreateEventComponent', () => {
     { timeZoneId: 'Invalid/Timezone' },
     { slug: 'Invalid Slug' },
   ])('rejects invalid date, timezone, or slug values: %o', async (patch) => {
-    component.form.setValue({ ...validForm, ...patch });
+    component.form.patchValue({ ...validForm, ...patch });
     await component.createEvent();
     expect(createEvent).not.toHaveBeenCalled();
     expect(component.error()).toBeTruthy();
@@ -102,7 +118,7 @@ describe('CreateEventComponent', () => {
     createEvent.mockRejectedValue(
       new Error('An event with this slug already exists.'),
     );
-    component.form.setValue(validForm);
+    component.form.patchValue(validForm);
     await component.createEvent();
     expect(component.error()).toContain('already exists');
     expect(component.saving()).toBe(false);
@@ -117,7 +133,7 @@ describe('CreateEventComponent', () => {
         resolve = done;
       }),
     );
-    component.form.setValue(validForm);
+    component.form.patchValue(validForm);
     const pending = component.createEvent();
     expect(component.saving()).toBe(true);
     await component.createEvent();
