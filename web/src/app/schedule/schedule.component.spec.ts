@@ -1,5 +1,6 @@
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MatCheckboxHarness } from '@angular/material/checkbox/testing';
 import { MatMenuHarness } from '@angular/material/menu/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { provideRouter } from '@angular/router';
@@ -32,6 +33,7 @@ describe('ScheduleComponent', () => {
     // Clear any persisted schedule params so tests start from a known state
     localStorage.removeItem('w1aw_schedule_params_test-event-id');
     localStorage.removeItem('w1aw_picker_groups_test-event-id');
+    localStorage.removeItem('w1aw_show_reservations_test-event-id');
 
     const authMock = {} as Auth;
     const firestoreMock = {} as Firestore;
@@ -259,6 +261,75 @@ describe('ScheduleComponent', () => {
     );
   });
 
+  it('optionally displays all confirmed reservations grouped by operator', async () => {
+    mockEventInfo.reservationPolicy = UNIQUE_BAND_AND_MODE;
+    mockEventInfo.startTime = Timestamp.fromDate(
+      new Date('2099-01-01T00:00:00Z'),
+    );
+    mockEventInfo.endTime = Timestamp.fromDate(
+      new Date('2099-01-01T23:59:59Z'),
+    );
+    const time = mockEventInfo.startTime;
+    const shift = (
+      band: string,
+      mode: string,
+      uid: string,
+      callsign?: string,
+    ): Shift => ({
+      time,
+      band,
+      mode,
+      reservedBy: uid,
+      reservedDetails: callsign ? { callsign } : {},
+    });
+    const service = TestBed.inject(
+      ScheduleService,
+    ) as MockedObject<ScheduleService>;
+    const shifts = new BehaviorSubject<Shift[]>([]);
+    service.findDayShifts.mockReturnValue(shifts);
+    fixture = TestBed.createComponent(ScheduleComponent);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const toggle = await TestbedHarnessEnvironment.loader(fixture).getHarness(
+      MatCheckboxHarness.with({ label: 'Show reservations' }),
+    );
+    expect(await toggle.isChecked()).toBe(false);
+    expect(root.querySelector('.mat-column-pickerReservations')).toBeNull();
+    await toggle.check();
+    expect(root.querySelector('thead th:last-child')?.textContent?.trim()).toBe(
+      'Reservations',
+    );
+    const cell = () =>
+      root.querySelector('tbody tr:first-child .mat-column-pickerReservations');
+    expect(cell()?.textContent).toContain('No reservations');
+    shifts.next([
+      shift('40', 'cw', 'a', 'W0AAA'),
+      shift('2', 'cw', 'a', 'W0AAA'),
+      shift('20', 'phone', 'b', 'W0BBB'),
+      shift('17', 'digital', 'c', 'W0CCC'),
+      shift('6', 'phone', 'd'),
+    ]);
+    fixture.detectChanges();
+    expect(
+      Array.from(cell()!.querySelectorAll('li'), (item) =>
+        item.textContent?.trim(),
+      ),
+    ).toEqual([
+      'Unknown callsign – 6 m Phone',
+      'W0AAA – 40 m CW, 2 m CW',
+      'W0BBB – 20 m Phone',
+      'W0CCC – 17 m Digital',
+    ]);
+    expect(fixture.componentInstance.visiblePickerBands()).not.toContain('2');
+    const restored = TestBed.createComponent(ScheduleComponent);
+    restored.detectChanges();
+    expect(restored.componentInstance.showReservations()).toBe(true);
+    restored.destroy();
+    await toggle.uncheck();
+    expect(root.querySelector('.mat-column-pickerReservations')).toBeNull();
+    expect(service.editReservations).not.toHaveBeenCalled();
+  });
+
   it('keeps admin cancel and assign separate, then clears and replaces only the intended pairs', async () => {
     mockEventInfo.reservationPolicy = UNIQUE_BAND_AND_MODE;
     const time = Timestamp.fromDate(new Date('2099-01-01T00:00:00Z'));
@@ -390,6 +461,9 @@ describe('ScheduleComponent', () => {
     );
     expect(headers.map((header) => header.textContent?.trim())).toContain(
       '20m phone',
+    );
+    expect(fixture.nativeElement.textContent).not.toContain(
+      'Show reservations',
     );
     expect(component).toBeTruthy();
   });

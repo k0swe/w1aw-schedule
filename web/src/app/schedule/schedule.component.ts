@@ -71,7 +71,10 @@ import {
 } from '../user-settings/user-settings.service';
 import { ReservationGridComponent } from './reservation-grid.component';
 import { ScheduleService } from './schedule.service';
-import { SlotPickerCellComponent } from './slot-picker-cell.component';
+import {
+  SlotPickerCellComponent,
+  pairLabel,
+} from './slot-picker-cell.component';
 import { SlotPickerRow } from './slot-picker-row';
 import { SunCalculationService } from './sun-calculation.service';
 
@@ -157,6 +160,7 @@ export class ScheduleComponent implements OnInit, OnDestroy {
         : [],
     ),
   );
+  readonly showReservations = signal(false);
   private readonly pickerRows = new Map<number, SlotPickerRow>();
 
   get showSlotPicker(): boolean {
@@ -165,7 +169,9 @@ export class ScheduleComponent implements OnInit, OnDestroy {
 
   displayedColumns(gridReady: boolean): string[] {
     return this.showSlotPicker
-      ? this.pickerColumns
+      ? this.showReservations()
+        ? this.pickerColumnsWithReservations
+        : this.pickerColumns
       : gridReady
         ? this.columnsToDisplay
         : this.sharedColumns;
@@ -179,6 +185,52 @@ export class ScheduleComponent implements OnInit, OnDestroy {
       this.pickerRows.set(key, row);
     }
     return row;
+  }
+
+  reservationSummary(
+    time: Date,
+  ): { uid: string; callsign: string; pairs: string[] }[] | undefined {
+    const live = this.slotShifts(time);
+    if (!live) return undefined;
+    const operators = new Map<
+      string,
+      { uid: string; callsign: string; pairs: string[] }
+    >();
+    for (const shift of this.pickerRow(time).shifts(live)) {
+      const uid = shift.reservedBy;
+      if (!uid) continue;
+      const callsign = shift.reservedDetails?.callsign;
+      const operator = operators.get(uid) ?? { uid, callsign: '', pairs: [] };
+      operator.callsign ||= callsign || '';
+      operator.pairs.push(pairLabel(shift));
+      operators.set(uid, operator);
+    }
+    return [...operators.values()].sort((a, b) =>
+      a.callsign.localeCompare(b.callsign),
+    );
+  }
+
+  setShowReservations(checked: boolean): void {
+    this.showReservations.set(checked);
+    try {
+      localStorage.setItem(
+        `w1aw_show_reservations_${this.eventId}`,
+        String(checked),
+      );
+    } catch {
+      /* Storage is optional. */
+    }
+  }
+
+  private loadShowReservations(): boolean {
+    try {
+      return (
+        localStorage.getItem(`w1aw_show_reservations_${this.eventId}`) ===
+        'true'
+      );
+    } catch {
+      return false;
+    }
   }
 
   setPickerGroup(group: string, checked: boolean): void {
@@ -216,6 +268,10 @@ export class ScheduleComponent implements OnInit, OnDestroy {
     ...this.sharedColumns,
     'pickerModes',
     'pickerBands',
+  ];
+  private readonly pickerColumnsWithReservations = [
+    ...this.pickerColumns,
+    'pickerReservations',
   ];
   columnsToDisplay: string[] = [];
   reservationPolicy?: ReservationPolicy;
@@ -303,6 +359,7 @@ export class ScheduleComponent implements OnInit, OnDestroy {
     this.dayShifts.set(undefined);
     this.pickerRows.clear();
     this.pickerGroups.set(this.loadPickerGroups());
+    this.showReservations.set(this.loadShowReservations());
     this.userShifts$.next([]);
 
     // Reset event-scoped shared cell state
