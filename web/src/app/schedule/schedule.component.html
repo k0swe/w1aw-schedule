@@ -15,26 +15,41 @@
         >
           <mat-icon>arrow_back</mat-icon>
         </button>
-        <mat-form-field appearance="fill">
-          <mat-label>Band Group</mat-label>
-          <mat-select [(value)]="viewBandGroup" (valueChange)="changeParams()">
-            @for (bandGroup of bandGroupNames; track bandGroup) {
-              <mat-option [value]="bandGroup">
-                {{ bandGroup }}
-              </mat-option>
+        @if (showSlotPicker) {
+          <div class="band-filters" role="group" aria-label="Show band groups">
+            @for (group of bandGroupNames; track group) {
+              <mat-checkbox
+                [checked]="pickerGroups().includes(group)"
+                (change)="setPickerGroup(group, $event.checked)"
+                >{{ group }}</mat-checkbox
+              >
             }
-          </mat-select>
-        </mat-form-field>
-        <mat-form-field appearance="fill">
-          <mat-label>Mode</mat-label>
-          <mat-select [(value)]="viewMode" (valueChange)="changeParams()">
-            @for (mode of MODES; track mode) {
-              <mat-option [value]="mode">
-                {{ mode }}
-              </mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
+          </div>
+        } @else {
+          <mat-form-field appearance="fill">
+            <mat-label>Band Group</mat-label>
+            <mat-select
+              [(value)]="viewBandGroup"
+              (valueChange)="changeParams()"
+            >
+              @for (bandGroup of bandGroupNames; track bandGroup) {
+                <mat-option [value]="bandGroup">
+                  {{ bandGroup }}
+                </mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field appearance="fill">
+            <mat-label>Mode</mat-label>
+            <mat-select [(value)]="viewMode" (valueChange)="changeParams()">
+              @for (mode of MODES; track mode) {
+                <mat-option [value]="mode">
+                  {{ mode }}
+                </mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        }
         <button
           matButton="filled"
           class="button-secondary-color"
@@ -88,17 +103,39 @@
           </td>
         </ng-container>
 
+        <ng-container matColumnDef="pickerModes">
+          <th mat-header-cell *matHeaderCellDef>Modes</th>
+          <td mat-cell *matCellDef="let time">
+            <kel-slot-picker-cell
+              axis="mode"
+              [time]="time"
+              [row]="pickerRow(time)"
+              [bands]="visiblePickerBands()"
+              [context]="gridContext"
+            />
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="pickerBands">
+          <th mat-header-cell *matHeaderCellDef>Bands</th>
+          <td mat-cell *matCellDef="let time">
+            <kel-slot-picker-cell
+              axis="band"
+              [time]="time"
+              [row]="pickerRow(time)"
+              [bands]="visiblePickerBands()"
+              [context]="gridContext"
+            />
+          </td>
+        </ng-container>
         <tr
           mat-header-row
-          *matHeaderRowDef="
-            grid.registered() ? columnsToDisplay : sharedColumns
-          "
+          *matHeaderRowDef="displayedColumns(grid.registered())"
         ></tr>
         <tr
           mat-row
           *matRowDef="
             let timeSlot;
-            columns: grid.registered() ? columnsToDisplay : sharedColumns
+            columns: displayedColumns(grid.registered())
           "
           [attr.data-row-state]="getShiftRowState(timeSlot)"
         ></tr>

@@ -10,6 +10,7 @@ import {
   EventInfoWithId,
   Shift,
   UNIQUE_BAND_AND_MODE,
+  shiftId,
 } from 'w1aw-schedule-shared';
 
 import { AuthenticationService } from '../authentication/authentication.service';
@@ -28,11 +29,13 @@ describe('ScheduleComponent', () => {
   beforeEach(async () => {
     // Clear any persisted schedule params so tests start from a known state
     localStorage.removeItem('w1aw_schedule_params_test-event-id');
+    localStorage.removeItem('w1aw_picker_groups_test-event-id');
 
     const authMock = {} as Auth;
     const firestoreMock = {} as Firestore;
     const functionsMock = {} as Functions;
     const scheduleServiceMock = {
+      editReservations: vi.fn(),
       findDayShifts: vi.fn().mockName('ScheduleService.findDayShifts'),
       findUserShifts: vi.fn().mockName('ScheduleService.findUserShifts'),
       findShift: vi.fn().mockName('ScheduleService.findShift'),
@@ -135,6 +138,96 @@ describe('ScheduleComponent', () => {
     expect(component.slotShifts(day)).toBeUndefined();
     second.next([]);
     expect(component.slotShifts(component.viewDay)).toEqual([]);
+  });
+
+  it('uses the same table with picker columns, drafts without writing, and moves atomically', async () => {
+    mockEventInfo.reservationPolicy = UNIQUE_BAND_AND_MODE;
+    mockEventInfo.startTime = Timestamp.fromDate(
+      new Date('2099-01-01T00:00:00Z'),
+    );
+    mockEventInfo.endTime = Timestamp.fromDate(
+      new Date('2099-01-01T23:59:59Z'),
+    );
+    const time = mockEventInfo.startTime;
+    const shift = (band: string, mode: string): Shift => ({
+      time,
+      band,
+      mode,
+      reservedBy: null,
+      reservedDetails: null,
+    });
+    const first = shift('20', 'phone');
+    const second = shift('40', 'phone');
+    const service = TestBed.inject(
+      ScheduleService,
+    ) as MockedObject<ScheduleService>;
+    service.findDayShifts.mockReturnValue(of([first, second]));
+    service.editReservations.mockImplementation(({ changes }) =>
+      of({
+        versions: Object.fromEntries(
+          changes.map((item) => [item.shiftId, 'ack-' + item.action]),
+        ),
+      }),
+    );
+    fixture = TestBed.createComponent(ScheduleComponent);
+    component = fixture.componentInstance;
+    component.cellUserSettings.set({ callsign: 'W0AAA' });
+    component.cellEventApproval.set({ status: 'Approved', appliedAt: time });
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const table = root.querySelector('table')!;
+    expect(root.querySelectorAll('table')).toHaveLength(1);
+    expect(
+      Array.from(table.querySelectorAll('th')).map((cell) =>
+        cell.textContent?.trim(),
+      ),
+    ).toEqual(
+      ['UTC', 'MDT', '', 'Modes', 'Bands'].map((value, index) =>
+        index === 1 ? component.timeZoneLabel : value,
+      ),
+    );
+    const row = table.querySelector('tbody tr')!;
+    const radio = (label: string) =>
+      Array.from(
+        row.querySelectorAll<HTMLButtonElement>('[role="radio"]'),
+      ).find((button) => button.textContent?.trim() === label)!;
+    radio('Phone').click();
+    fixture.detectChanges();
+    expect(row.textContent).toContain('Not saved — choose a band.');
+    expect(service.editReservations).not.toHaveBeenCalled();
+    radio('20 m').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(row.textContent).toContain('Saved: 20 m Phone');
+    expect(service.editReservations).toHaveBeenLastCalledWith({
+      eventId: 'test-event-id',
+      changes: [
+        { action: 'reserve', shiftId: shiftId(first), expectedVersion: null },
+      ],
+    });
+    radio('40 m').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(row.textContent).toContain('Saved: 40 m Phone');
+    expect(service.editReservations).toHaveBeenLastCalledWith({
+      eventId: 'test-event-id',
+      changes: [
+        {
+          action: 'cancel',
+          shiftId: shiftId(first),
+          expectedVersion: 'ack-reserve',
+        },
+        { action: 'reserve', shiftId: shiftId(second), expectedVersion: null },
+      ],
+    });
+    component.setPickerGroup('Low HF', false);
+    fixture.detectChanges();
+    expect(radio('40 m')).toBeUndefined();
+    expect(row.textContent).toContain('Saved: 40 m Phone');
+    expect(service.editReservations).toHaveBeenCalledTimes(2);
+    expect(localStorage.getItem('w1aw_picker_groups_test-event-id')).toBe(
+      '["Hi HF"]',
+    );
   });
 
   it('should create', async () => {

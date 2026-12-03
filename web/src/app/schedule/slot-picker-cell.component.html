@@ -1,0 +1,65 @@
+<div
+  class="choices"
+  [attr.role]="selfContext().multiShift ? 'group' : 'radiogroup'"
+  [attr.aria-label]="
+    (axis() === 'band' ? 'Bands' : 'Modes') +
+    ' at ' +
+    (time() | date: 'HH:mm' : 'UTC') +
+    ' UTC'
+  "
+>
+  @for (choice of choices(); track choice.value; let i = $index) {
+    <span
+      class="choice"
+      [matTooltip]="choice.reason ?? ''"
+      [matTooltipDisabled]="!choice.reason"
+      [attr.tabindex]="selfContext().multiShift && choice.reason ? 0 : null"
+      [attr.aria-describedby]="choice.reason ? reasonId(i) : null"
+    >
+      @if (selfContext().multiShift) {
+        <mat-checkbox
+          [checked]="choice.checked"
+          [disabled]="!!choice.reason || row().pending()"
+          [aria-describedby]="choice.reason ? reasonId(i) : ''"
+          (change)="
+            $event.source.checked = choice.checked; toggle(choice.value)
+          "
+        >
+          {{ choice.label }}
+        </mat-checkbox>
+      } @else {
+        <button
+          type="button"
+          [matButton]="choice.checked ? 'tonal' : 'outlined'"
+          role="radio"
+          [attr.aria-checked]="choice.checked"
+          [attr.aria-disabled]="!!choice.reason || row().pending()"
+          [attr.aria-describedby]="choice.reason ? reasonId(i) : null"
+          (click)="!choice.reason && toggle(choice.value)"
+          (keydown)="onRadioKey($event)"
+        >
+          {{ choice.label }}
+        </button>
+      }
+      @if (choice.reason) {
+        <span class="cdk-visually-hidden" [id]="reasonId(i)">{{
+          choice.reason
+        }}</span>
+      }
+    </span>
+  } @empty {
+    <span>Show a band group to choose a band.</span>
+  }
+</div>
+@if (axis() === 'band') {
+  <div class="feedback" role="status" aria-atomic="true">
+    @if (savedPairs()) {
+      <span>Saved: {{ savedPairs() }}</span>
+    }
+    @if (row().status(); as status) {
+      @if (status.text !== 'Saved.' || !savedPairs()) {
+        <span [class.error]="status.kind === 'error'">{{ status.text }}</span>
+      }
+    }
+  </div>
+}
