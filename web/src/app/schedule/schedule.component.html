@@ -134,7 +134,14 @@
                 <ul class="reservation-summary">
                   @for (operator of operators; track operator.uid) {
                     <li>
-                      {{ operator.callsign || 'Unknown callsign' }} &ndash;
+                      @if (operator.callsign) {
+                        <span class="reservation-callsign">{{
+                          operator.callsign
+                        }}</span>
+                      } @else {
+                        <span>Unknown callsign</span>
+                      }
+                      &ndash;
                       {{ operator.pairs.join(', ') }}
                     </li>
                   }
