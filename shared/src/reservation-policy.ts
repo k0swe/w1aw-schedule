@@ -12,6 +12,15 @@ export interface ReservationRequest {
   expectedVersion: string | null;
 }
 
+export interface ReservationBatchRequest {
+  eventId: string;
+  changes: Omit<ReservationRequest, 'eventId'>[];
+}
+
+export interface ReservationBatchResult {
+  versions: Record<string, string | null>;
+}
+
 export interface OccupiedShift {
   band: string;
   mode: string;

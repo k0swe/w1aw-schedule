@@ -11,7 +11,13 @@ import {
 import { httpsCallable } from 'firebase/functions';
 import { Observable, defer, from, of } from 'rxjs';
 import { catchError, map, switchMap } from 'rxjs/operators';
-import { ReservationRequest, Shift, shiftId } from 'w1aw-schedule-shared';
+import {
+  ReservationBatchRequest,
+  ReservationBatchResult,
+  ReservationRequest,
+  Shift,
+  shiftId,
+} from 'w1aw-schedule-shared';
 
 import { AuthenticationService } from '../authentication/authentication.service';
 import { FUNCTIONS, collectionData, docData } from '../firebase-rxjs';
@@ -124,6 +130,17 @@ export class ScheduleService {
         'mutateReservation',
       )(request),
     ).pipe(map(() => undefined));
+  }
+
+  editReservations(
+    request: ReservationBatchRequest,
+  ): Observable<ReservationBatchResult> {
+    return defer(() =>
+      httpsCallable<ReservationBatchRequest, ReservationBatchResult>(
+        this.functions,
+        'mutateReservation',
+      )(request),
+    ).pipe(map(({ data }) => data));
   }
 
   findDayShifts(eventId: string, start: Date, end: Date): Observable<Shift[]> {

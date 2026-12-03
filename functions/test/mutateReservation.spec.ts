@@ -4,6 +4,7 @@ import * as admin from 'firebase-admin';
 import { Timestamp } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import {
+  ReservationBatchResult,
   ReservationRequest,
   shiftId,
   TWO_HOURS_IN_MS,
@@ -146,7 +147,10 @@ describe('mutateReservation emulator integration', function () {
         ...(targetUid !== undefined ? { targetUid } : {}),
       },
       uid,
-    );
+    ).then((result) => {
+      assert.ok('reservationVersion' in result);
+      return result;
+    });
 
   before(async () => {
     if (
@@ -182,6 +186,94 @@ describe('mutateReservation emulator integration', function () {
       profiles.map(([uid]) => db.collection('users').doc(uid).delete()),
     );
     await admin.auth().deleteUser(authOnlyOperator);
+  });
+
+  const edit = (
+    shift: ReturnType<typeof cell>,
+    action: ReservationRequest['action'],
+    expectedVersion: string | null,
+  ) => ({
+    shiftId: shiftId(shift),
+    action,
+    expectedVersion,
+  });
+
+  function batch(uid: string, changes: ReturnType<typeof edit>[]) {
+    return invoke(
+      { eventId: event.id, changes },
+      uid,
+    ) as Promise<ReservationBatchResult>;
+  }
+
+  it('moves a single-shift operator atomically and preserves the source on conflict', async () => {
+    const source = cell('20', 'phone');
+    const destination = cell('40', 'phone');
+    const blocker = cell('40', 'cw');
+    event = await seedEvent([source, destination, blocker]);
+    const first = await request(alice, source);
+    const other = await request(ben, blocker);
+    const changes = [
+      edit(destination, 'reserve', null),
+      edit(source, 'cancel', first.reservationVersion),
+    ];
+    await assert.rejects(
+      () => batch(alice, changes),
+      hasError('failed-precondition', /40 m/),
+    );
+    assert.equal((await shiftRef(source).get()).get('reservedBy'), alice);
+    await request(ben, blocker, 'cancel', other.reservationVersion);
+    const result = await batch(alice, changes);
+    assert.ok(result.versions[shiftId(destination)]);
+    assert.equal((await shiftRef(source).get()).get('reservedBy'), null);
+    assert.equal((await shiftRef(destination).get()).get('reservedBy'), alice);
+    assert.deepEqual(Object.keys((await slotRef().get()).get('entries')), [
+      shiftId(destination),
+    ]);
+  });
+
+  it('clears multiple bookings only for an admin and audits each target', async () => {
+    const first = cell('20', 'cw');
+    const second = cell('40', 'cw');
+    event = await seedEvent([first, second]);
+    const a = await request(ben, first);
+    const b = await request(ben, second);
+    const changes = [
+      edit(first, 'clear', a.reservationVersion),
+      edit(second, 'clear', b.reservationVersion),
+    ];
+    await assert.rejects(
+      () => batch(ben, changes),
+      hasError('permission-denied'),
+    );
+    await assert.rejects(
+      () =>
+        batch(eventAdmin, [
+          changes[0],
+          { ...changes[1], expectedVersion: 'stale' },
+        ]),
+      hasError('failed-precondition', /changed/),
+    );
+    assert.equal((await shiftRef(first).get()).get('reservedBy'), ben);
+    assert.equal((await event.collection('reservationAudit').get()).size, 0);
+    await batch(eventAdmin, changes);
+    assert.equal((await shiftRef(first).get()).get('reservedBy'), null);
+    assert.equal((await shiftRef(second).get()).get('reservedBy'), null);
+    assert.equal((await event.collection('reservationAudit').get()).size, 2);
+  });
+
+  it('rejects duplicate and cross-slot batches without partially applying them', async () => {
+    const a = cell('20', 'cw');
+    const b = cell('20', 'cw', second);
+    event = await seedEvent([a, b]);
+    await assert.rejects(
+      () => batch(ben, [edit(a, 'reserve', null), edit(a, 'reserve', null)]),
+      hasError('invalid-argument'),
+    );
+    await assert.rejects(
+      () => batch(ben, [edit(a, 'reserve', null), edit(b, 'reserve', null)]),
+      hasError('invalid-argument'),
+    );
+    assert.equal((await shiftRef(a).get()).get('reservedBy'), null);
   });
 
   it('books the last complete UTC slot and copies only the callsign', async () => {
