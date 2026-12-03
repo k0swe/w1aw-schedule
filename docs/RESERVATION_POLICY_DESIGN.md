@@ -231,12 +231,26 @@ Material table rather than rendering a separate table per policy.
   confirmed selection, leaving existing bookings intact. Make status announcements and unavailable
   reasons usable with keyboard, screen reader, and touch.
 
-### Admin assignment
+### Admin assignment and cancellation
 
 - In the `unique-band-and-mode` table, put an admin-only callsign dropdown beside each mode and band
-  control. Use the existing approved-operator list; never require a Firebase UID in the UI. The
-  dropdown remains available even when the adjacent self-service control is blocked by a
-  reservation. The `band-mode-pair` admin controls stay unchanged.
+  control. Never require a Firebase UID in the UI. The dropdown remains available even when the
+  adjacent self-service control is blocked by a reservation. The `band-mode-pair` admin controls
+  stay unchanged.
+- Split each menu into **Current reservations — cancel** and **Assignment candidates**. List the
+  callsigns with bookings that use that mode or band in the row under current reservations, even if
+  they are no longer approved. Use the existing approved-operator list for assignment candidates.
+  When a callsign qualifies for both sections, label the actions distinctly, for example **Cancel
+  W0AAA — 20 m Phone, 40 m Phone** and **Assign W0AAA**.
+- Selecting a current reservation callsign immediately clears that operator's matching bookings in
+  the slot for that mode or band; no second dropdown selection is needed. Under **Phone**, clearing
+  W0AAA cancels their phone bookings across bands (including hidden bands), but not their CW
+  bookings or anyone else's phone bookings. Under **20 m**, it cancels only their 20 m bookings.
+  This is a separate admin clear action, never an assignment draft. Clear any pending assignment
+  draft for the row so it cannot accidentally complete after a cancellation.
+- For a clear, show **Canceling…** with the callsign and affected pairs, then **Canceled** only
+  after acknowledgement. Apply authorization, reservation version checks, and auditing to all
+  affected bookings in a single transaction. If any target changed, clear none and show why.
 - Keep an admin assignment draft per row, independent of the admin's self-service selections. The
   admin chooses one mode and one band in either order. The first selection does not write: for
   example, show **Not assigned — W0CCC: Phone. Choose W0CCC on a band.** If the callsigns differ,
@@ -291,7 +305,9 @@ failed destination claim must never release the original booking.
   bookings without changing unrelated bookings or adding new ones. Confirm the existing
   `band-mode-pair` workflows still work. For admin assignment, verify that non-admins do not see the
   dropdowns, either selection order works, incomplete or mismatched callsigns cause no write, and a
-  matching pair replaces only the exact booking. Verify stale assignments fail safely.
+  matching pair replaces only the exact booking. Verify that one selection in the cancellation
+  section clears only the selected operator’s matching bookings, including hidden bands, and that
+  stale assignments and clears fail safely.
 
 ## Rollout decision
 
