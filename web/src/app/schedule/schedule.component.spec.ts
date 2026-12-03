@@ -143,6 +143,13 @@ describe('ScheduleComponent', () => {
     fixture.detectChanges();
 
     await fixture.whenStable();
+    fixture.detectChanges();
+    const headers = Array.from(
+      fixture.nativeElement.querySelectorAll('th') as NodeListOf<HTMLElement>,
+    );
+    expect(headers.map((header) => header.textContent?.trim())).toContain(
+      '20m phone',
+    );
     expect(component).toBeTruthy();
   });
 

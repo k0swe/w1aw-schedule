@@ -63,7 +63,12 @@
           modes.
         </p>
       }
-      <table mat-table [dataSource]="timeSlots">
+      <kel-reservation-grid
+        #grid
+        [table]="scheduleTable"
+        [context]="gridContext"
+      />
+      <table mat-table #scheduleTable="matTable" [dataSource]="timeSlots">
         <ng-container matColumnDef="utc">
           <th mat-header-cell *matHeaderCellDef>UTC</th>
           <td mat-cell *matCellDef="let timeslot">
@@ -82,34 +87,19 @@
             <mat-icon>{{ dayNightIcon(timeslot) }}</mat-icon>
           </td>
         </ng-container>
-        @for (band of BANDS; track band) {
-          @for (mode of MODES; track mode) {
-            <ng-container matColumnDef="{{ band }}m {{ mode }}">
-              <th mat-header-cell *matHeaderCellDef>{{ band }}m {{ mode }}</th>
-              <td mat-cell *matCellDef="let timeslot">
-                <kel-schedule-cell
-                  [band]="band"
-                  [currentTimeMs]="currentTimeMs"
-                  [mode]="mode"
-                  [timeslot]="timeslot"
-                  [userShifts]="(userShifts$ | async) || []"
-                  [eventId]="eventId"
-                  [user]="cellUser()"
-                  [userSettings]="cellUserSettings()"
-                  [isAdmin]="cellIsAdmin()"
-                  [approvedUsers]="cellApprovedUsers()"
-                  [eventApproval]="cellEventApproval()"
-                  [reservationPolicy]="reservationPolicy"
-                  [slotShifts]="slotShifts(timeslot)"
-                />
-              </td>
-            </ng-container>
-          }
-        }
-        <tr mat-header-row *matHeaderRowDef="columnsToDisplay"></tr>
+
+        <tr
+          mat-header-row
+          *matHeaderRowDef="
+            grid.registered() ? columnsToDisplay : sharedColumns
+          "
+        ></tr>
         <tr
           mat-row
-          *matRowDef="let timeSlot; columns: columnsToDisplay"
+          *matRowDef="
+            let timeSlot;
+            columns: grid.registered() ? columnsToDisplay : sharedColumns
+          "
           [attr.data-row-state]="getShiftRowState(timeSlot)"
         ></tr>
       </table>

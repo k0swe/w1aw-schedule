@@ -1,5 +1,5 @@
 import { Clipboard } from '@angular/cdk/clipboard';
-import { AsyncPipe, DatePipe } from '@angular/common';
+import { DatePipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -47,7 +47,6 @@ import {
   takeUntil,
 } from 'rxjs/operators';
 import {
-  BANDS,
   EventApproval,
   HI_HF_BANDS,
   LF_BANDS,
@@ -68,7 +67,7 @@ import {
   UserSettings,
   UserSettingsService,
 } from '../user-settings/user-settings.service';
-import { ScheduleCellComponent } from './schedule-cell/schedule-cell.component';
+import { ReservationGridComponent } from './reservation-grid.component';
 import { ScheduleService } from './schedule.service';
 import { SunCalculationService } from './sun-calculation.service';
 
@@ -95,13 +94,12 @@ import { SunCalculationService } from './sun-calculation.service';
     MatHeaderCell,
     MatCellDef,
     MatCell,
-    ScheduleCellComponent,
+    ReservationGridComponent,
     MatHeaderRowDef,
     MatHeaderRow,
     MatRowDef,
     MatRow,
     MatCardActions,
-    AsyncPipe,
     DatePipe,
   ],
 })
@@ -122,7 +120,21 @@ export class ScheduleComponent implements OnInit, OnDestroy {
   ONE_DAY_IN_MS = 24 * 60 * 60 * 1000;
   MODES = MODES;
   readonly uniqueBandAndModePolicy = UNIQUE_BAND_AND_MODE;
-  BANDS = BANDS;
+  get gridContext() {
+    return {
+      currentTimeMs: this.currentTimeMs,
+      userShifts$: this.userShifts$,
+      eventId: this.eventId,
+      cellUser: this.cellUser,
+      cellUserSettings: this.cellUserSettings,
+      cellIsAdmin: this.cellIsAdmin,
+      cellApprovedUsers: this.cellApprovedUsers,
+      cellEventApproval: this.cellEventApproval,
+      reservationPolicy: this.reservationPolicy,
+      slotShifts: this.getSlotShifts,
+    };
+  }
+  private readonly getSlotShifts = (time: Date) => this.slotShifts(time);
   currentTimeMs = Date.now();
   timeSlots: Date[] = [];
   bandGroups: Map<string, string[]> = new Map([
@@ -133,6 +145,7 @@ export class ScheduleComponent implements OnInit, OnDestroy {
   ]);
   bandGroupNames = ['LF', 'Low HF', 'Hi HF', 'VHF & UHF'];
   userShifts$ = new BehaviorSubject<Shift[]>([]);
+  readonly sharedColumns = ['utc', 'localTime', 'localTimeIcon'];
   columnsToDisplay: string[] = [];
   reservationPolicy?: ReservationPolicy;
   dayShifts = signal<Map<number, Shift[]> | undefined>(undefined);
