@@ -9,6 +9,14 @@ import {
 } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { MatCheckbox } from '@angular/material/checkbox';
+import { MatDivider } from '@angular/material/divider';
+import { MatIcon } from '@angular/material/icon';
+import {
+  MatMenu,
+  MatMenuContent,
+  MatMenuItem,
+  MatMenuTrigger,
+} from '@angular/material/menu';
 import { MatTooltip } from '@angular/material/tooltip';
 import { firstValueFrom } from 'rxjs';
 import { MODES, TWO_HOURS_IN_MS, shiftId } from 'w1aw-schedule-shared';
@@ -16,11 +24,16 @@ import { MODES, TWO_HOURS_IN_MS, shiftId } from 'w1aw-schedule-shared';
 import type { ScheduleComponent } from './schedule.component';
 import { ScheduleService } from './schedule.service';
 import {
+  AdminCancelTarget,
   PickerAxis,
   PickerChange,
+  adminCancelTargets,
   pickerChoiceUnavailableReason,
   pickerSelection,
+  planAdminAssignment,
+  planAdminClear,
   planPickerToggle,
+  visibleAdminSelection,
 } from './slot-picker-model';
 import { SlotPickerRow } from './slot-picker-row';
 
@@ -34,7 +47,18 @@ export const pairLabel = ({ band, mode }: { band: string; mode: string }) =>
 @Component({
   selector: 'kel-slot-picker-cell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, MatButton, MatCheckbox, MatTooltip],
+  imports: [
+    DatePipe,
+    MatButton,
+    MatCheckbox,
+    MatDivider,
+    MatIcon,
+    MatMenu,
+    MatMenuContent,
+    MatMenuItem,
+    MatMenuTrigger,
+    MatTooltip,
+  ],
   templateUrl: './slot-picker-cell.component.html',
   styleUrl: './slot-picker-cell.component.scss',
 })
@@ -91,10 +115,159 @@ export class SlotPickerCellComponent {
   );
   readonly savedPairs = computed(() => this.own().map(pairLabel).join(', '));
 
+  readonly admin = computed(() => this.context().cellIsAdmin());
+  readonly candidates = computed(() =>
+    this.context()
+      .cellApprovedUsers()
+      .flatMap(({ id, callsign }) =>
+        id && callsign ? [{ uid: id, callsign }] : [],
+      ),
+  );
+
+  selectedOperator(value: string): string | undefined {
+    const selected = this.row().adminDraft()[this.axis()];
+    return selected?.value === value ? selected.callsign : undefined;
+  }
+
+  cancelTargets(value: string): AdminCancelTarget[] {
+    return adminCancelTargets(this.shifts(), { axis: this.axis(), value });
+  }
+
+  cancelLabel(target: AdminCancelTarget): string {
+    return `${target.callsign} — ${target.shifts.map(pairLabel).join(', ')}`;
+  }
+
+  clearAdminDraft(): void {
+    this.row().adminDraft.update((draft) => ({
+      ...draft,
+      [this.axis()]: undefined,
+    }));
+    this.describeAdminDraft();
+  }
+
+  private describeAdminDraft(reason?: string): void {
+    const row = this.row();
+    const { band, mode } = row.adminDraft();
+    if (band && mode && band.uid !== mode.uid) {
+      row.adminStatus.set({
+        kind: 'draft',
+        text: `Not assigned — ${choiceLabel('mode', mode.value)}: ${mode.callsign}; ${choiceLabel('band', band.value)}: ${band.callsign}. Choose the same callsign.`,
+      });
+    } else if (reason) {
+      row.adminStatus.set({ kind: 'error', text: `Not assigned — ${reason}` });
+    } else if (band || mode) {
+      const pick = (band ?? mode)!;
+      row.adminStatus.set({
+        kind: 'draft',
+        text: `Not assigned — ${pick.callsign}: ${choiceLabel(band ? 'band' : 'mode', pick.value)}. Choose ${pick.callsign} on a ${band ? 'mode' : 'band'}.`,
+      });
+    } else row.adminStatus.set(undefined);
+  }
+
+  async assign(
+    value: string,
+    operator: { uid: string; callsign: string },
+  ): Promise<void> {
+    const row = this.row();
+    if (!this.admin() || row.pending()) return;
+    const shifts = this.shifts();
+    const { nextSelection, changes, reason } = planAdminAssignment(
+      { shifts, visibleBands: this.bands() },
+      row.adminDraft(),
+      { axis: this.axis(), value },
+      operator,
+    );
+    row.adminDraft.set(nextSelection);
+    if (!changes.length) {
+      this.describeAdminDraft(reason);
+      return;
+    }
+    const exact = shifts?.find(
+      (shift) => shiftId(shift) === changes[0].shiftId,
+    );
+    if (!exact) return;
+    const pair = pairLabel(exact);
+    if (exact.reservedBy === operator.uid) {
+      row.adminStatus.set({
+        kind: 'saved',
+        text: `Already assigned: ${pair} to ${operator.callsign}.`,
+      });
+      return;
+    }
+    const previous = exact.reservedBy
+      ? exact.reservedDetails?.callsign || 'another operator'
+      : undefined;
+    row.pending.set(true);
+    row.adminStatus.set({
+      kind: 'pending',
+      text: previous
+        ? `Replacing ${previous} with ${operator.callsign} on ${pair}…`
+        : `Assigning ${operator.callsign} on ${pair}…`,
+    });
+    try {
+      await this.edit(row, changes, operator);
+      if (exact.reservedBy === this.uid() || operator.uid === this.uid())
+        row.draft.set(undefined);
+      row.adminStatus.set({
+        kind: 'saved',
+        text: `Assigned: ${pair} to ${operator.callsign}${previous ? ` (replaced ${previous})` : ''}.`,
+      });
+    } catch (error) {
+      row.adminStatus.set({
+        kind: 'error',
+        text: `Not assigned — ${this.errorMessage(error)}`,
+      });
+    } finally {
+      row.pending.set(false);
+    }
+  }
+
+  async cancel(value: string, target: AdminCancelTarget): Promise<void> {
+    const row = this.row();
+    if (!this.admin() || row.pending()) return;
+    // Use the versions displayed in the menu. A refresh must not silently
+    // widen the selected action to bookings the admin never saw.
+    const { nextSelection, changes, reason } = planAdminClear(
+      target.shifts,
+      { axis: this.axis(), value },
+      target.uid,
+    );
+    row.adminDraft.set(nextSelection);
+    if (!changes.length) {
+      row.adminStatus.set({ kind: 'error', text: `Not canceled — ${reason}` });
+      return;
+    }
+    const label = this.cancelLabel(target);
+    row.pending.set(true);
+    row.adminStatus.set({ kind: 'pending', text: `Canceling ${label}…` });
+    try {
+      await this.edit(row, changes);
+      if (target.uid === this.uid()) row.draft.set(undefined);
+      row.adminStatus.set({ kind: 'saved', text: `Canceled: ${label}.` });
+    } catch (error) {
+      row.adminStatus.set({
+        kind: 'error',
+        text: `Not canceled — ${this.errorMessage(error)}`,
+      });
+    } finally {
+      row.pending.set(false);
+    }
+  }
+
   constructor() {
     effect(() => {
       if (this.axis() !== 'band') return;
       const row = this.row();
+      const adminDraft = row.adminDraft();
+      const visibleAdmin = visibleAdminSelection(adminDraft, this.bands());
+      if (visibleAdmin !== adminDraft) {
+        row.adminDraft.set(visibleAdmin);
+        if (!row.pending())
+          row.adminStatus.set({
+            kind: 'draft',
+            text: 'Not assigned — hidden band selection cleared.',
+          });
+      }
       const draft = row.draft();
       const filtered = this.selection();
       if (draft && draft.bands.length !== filtered.bands.length) {

@@ -1,10 +1,12 @@
+import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MatMenuHarness } from '@angular/material/menu/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { provideRouter } from '@angular/router';
 import { Auth } from 'firebase/auth';
 import { Firestore, Timestamp } from 'firebase/firestore';
 import { Functions } from 'firebase/functions';
-import { BehaviorSubject, Subject, of } from 'rxjs';
+import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 import type { MockedObject } from 'vitest';
 import {
   EventInfoWithId,
@@ -186,11 +188,7 @@ describe('ScheduleComponent', () => {
       Array.from(table.querySelectorAll('th')).map((cell) =>
         cell.textContent?.trim(),
       ),
-    ).toEqual(
-      ['UTC', 'MDT', '', 'Modes', 'Bands'].map((value, index) =>
-        index === 1 ? component.timeZoneLabel : value,
-      ),
-    );
+    ).toEqual(['UTC', component.timeZoneLabel, '', 'Modes', 'Bands']);
     const row = table.querySelector('tbody tr')!;
     const radio = (label: string) =>
       Array.from(
@@ -227,6 +225,15 @@ describe('ScheduleComponent', () => {
         { action: 'reserve', shiftId: shiftId(first), expectedVersion: null },
       ],
     });
+    service.editReservations.mockImplementationOnce(() =>
+      throwError(() => new Error('W0BBB has 40 m reserved.')),
+    );
+    radio('40 m').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(row.textContent).toContain('Not saved — W0BBB has 40 m reserved.');
+    expect(row.textContent).toContain('Saved: 20 m Phone');
+    expect(radio('20 m').getAttribute('aria-checked')).toBe('true');
     radio('40 m').click();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -246,10 +253,129 @@ describe('ScheduleComponent', () => {
     fixture.detectChanges();
     expect(radio('40 m')).toBeUndefined();
     expect(row.textContent).toContain('Saved: 40 m Phone');
-    expect(service.editReservations).toHaveBeenCalledTimes(2);
+    expect(service.editReservations).toHaveBeenCalledTimes(3);
     expect(localStorage.getItem('w1aw_picker_groups_test-event-id')).toBe(
       '["Hi HF"]',
     );
+  });
+
+  it('keeps admin cancel and assign separate, then clears and replaces only the intended pairs', async () => {
+    mockEventInfo.reservationPolicy = UNIQUE_BAND_AND_MODE;
+    const time = Timestamp.fromDate(new Date('2099-01-01T00:00:00Z'));
+    mockEventInfo.startTime = time;
+    mockEventInfo.endTime = Timestamp.fromDate(
+      new Date('2099-01-01T23:59:59Z'),
+    );
+    const shift = (
+      band: string,
+      mode: string,
+      reservedBy: string,
+      callsign: string,
+    ): Shift => ({
+      time,
+      band,
+      mode,
+      reservedBy,
+      reservedDetails: { callsign },
+      reservationVersion: band + mode,
+    });
+    const visible = shift('80', 'cw', 'former', 'W0OLD');
+    const hidden = shift('2', 'cw', 'former', 'W0OLD');
+    const unrelated = shift('80', 'digital', 'former', 'W0OLD');
+    const replace = shift('20', 'cw', 'first', 'W0AAA');
+    const service = TestBed.inject(
+      ScheduleService,
+    ) as MockedObject<ScheduleService>;
+    service.findDayShifts.mockReturnValue(
+      of([visible, hidden, unrelated, replace]),
+    );
+    service.editReservations.mockImplementation(({ changes }) =>
+      of({
+        versions: Object.fromEntries(
+          changes.map((item) => [item.shiftId, 'ack-' + item.action]),
+        ),
+      }),
+    );
+    fixture = TestBed.createComponent(ScheduleComponent);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+    const harness = TestbedHarnessEnvironment.loader(fixture);
+    const menu = (label: string) =>
+      harness.getHarness(
+        MatMenuHarness.with({
+          selector: `[aria-label="Manage ${label} at 00:00 UTC"]`,
+        }),
+      );
+    expect(await harness.getAllHarnesses(MatMenuHarness)).toHaveLength(0);
+    component.cellIsAdmin.set(true);
+    component.cellApprovedUsers.set([
+      { id: 'first', callsign: 'W0AAA' },
+      { id: 'second', callsign: 'W0BBB' },
+    ]);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const cw = await menu('CW');
+    await cw.open();
+    expect(document.querySelector('[role="menu"]')?.textContent).toContain(
+      'Current reservations — cancel',
+    );
+    expect(document.querySelector('[role="menu"]')?.textContent).toContain(
+      'Assignment candidates',
+    );
+    expect(
+      await Promise.all(
+        (await cw.getItems()).map(async (item) =>
+          (await item.getText()).trim(),
+        ),
+      ),
+    ).toEqual([
+      'Cancel W0AAA — 20 m CW',
+      'Cancel W0OLD — 80 m CW, 2 m CW',
+      'Assign W0AAA',
+      'Assign W0BBB',
+    ]);
+    await cw.clickItem({ text: 'Assign W0BBB' });
+    expect(root.textContent).toContain(
+      'Not assigned — W0BBB: CW. Choose W0BBB on a band.',
+    );
+    expect(service.editReservations).not.toHaveBeenCalled();
+    const band = await menu('20 m');
+    await band.open();
+    await band.clickItem({ text: 'Assign W0AAA' });
+    expect(root.textContent).toContain('Choose the same callsign.');
+    expect(service.editReservations).not.toHaveBeenCalled();
+    await band.open();
+    await band.clickItem({ text: 'Assign W0BBB' });
+    expect(root.textContent).toContain(
+      'Assigned: 20 m CW to W0BBB (replaced W0AAA).',
+    );
+    expect(service.editReservations).toHaveBeenLastCalledWith({
+      eventId: 'test-event-id',
+      changes: [
+        {
+          shiftId: shiftId(replace),
+          action: 'assign',
+          expectedVersion: '20cw',
+          targetUid: 'second',
+        },
+      ],
+    });
+    await cw.open();
+    await cw.clickItem({ text: 'Cancel W0OLD — 80 m CW, 2 m CW' });
+    expect(root.textContent).toContain('Canceled: W0OLD — 80 m CW, 2 m CW.');
+    expect(service.editReservations).toHaveBeenLastCalledWith({
+      eventId: 'test-event-id',
+      changes: [
+        { shiftId: shiftId(visible), action: 'clear', expectedVersion: '80cw' },
+        { shiftId: shiftId(hidden), action: 'clear', expectedVersion: '2cw' },
+      ],
+    });
+    expect(
+      component
+        .pickerRow(time.toDate())
+        .shifts([visible, hidden, unrelated, replace])
+        .map((shift) => shift.reservedBy),
+    ).toEqual([null, null, 'former', 'second']);
   });
 
   it('should create', async () => {

@@ -9,44 +9,96 @@
   "
 >
   @for (choice of choices(); track choice.value; let i = $index) {
-    <span
-      class="choice"
-      [matTooltip]="choice.reason ?? ''"
-      [matTooltipDisabled]="!choice.reason"
-      [attr.tabindex]="choice.reason ? 0 : null"
-      [attr.role]="choice.reason ? 'group' : null"
-      [attr.aria-label]="choice.reason ? choice.label + ', unavailable' : null"
-      [attr.aria-describedby]="choice.reason ? reasonId(i) : null"
-    >
-      @if (selfContext().multiShift) {
-        <mat-checkbox
-          [checked]="choice.checked"
-          [disabled]="!!choice.reason || row().pending()"
-          [aria-describedby]="choice.reason ? reasonId(i) : ''"
-          (change)="
-            $event.source.checked = choice.checked; toggle(choice.value)
-          "
-        >
-          {{ choice.label }}
-        </mat-checkbox>
-      } @else {
+    <span class="choice-with-admin">
+      <span
+        class="choice"
+        [matTooltip]="choice.reason ?? ''"
+        [matTooltipDisabled]="!choice.reason"
+        [attr.tabindex]="choice.reason ? 0 : null"
+        [attr.role]="choice.reason ? 'group' : null"
+        [attr.aria-label]="
+          choice.reason ? choice.label + ', unavailable' : null
+        "
+        [attr.aria-describedby]="choice.reason ? reasonId(i) : null"
+      >
+        @if (selfContext().multiShift) {
+          <mat-checkbox
+            [checked]="choice.checked"
+            [disabled]="!!choice.reason || row().pending()"
+            [aria-describedby]="choice.reason ? reasonId(i) : ''"
+            (change)="
+              $event.source.checked = choice.checked; toggle(choice.value)
+            "
+          >
+            {{ choice.label }}
+          </mat-checkbox>
+        } @else {
+          <button
+            type="button"
+            [matButton]="choice.checked ? 'tonal' : 'outlined'"
+            role="radio"
+            [attr.aria-checked]="choice.checked"
+            [disabled]="!!choice.reason || row().pending()"
+            [attr.aria-describedby]="choice.reason ? reasonId(i) : null"
+            (click)="!choice.reason && toggle(choice.value)"
+            (keydown)="onRadioKey($event)"
+          >
+            {{ choice.label }}
+          </button>
+        }
+        @if (choice.reason) {
+          <span class="cdk-visually-hidden" [id]="reasonId(i)">{{
+            choice.reason
+          }}</span>
+        }
+      </span>
+      @if (admin()) {
         <button
           type="button"
-          [matButton]="choice.checked ? 'tonal' : 'outlined'"
-          role="radio"
-          [attr.aria-checked]="choice.checked"
-          [disabled]="!!choice.reason || row().pending()"
-          [attr.aria-describedby]="choice.reason ? reasonId(i) : null"
-          (click)="!choice.reason && toggle(choice.value)"
-          (keydown)="onRadioKey($event)"
+          matButton="text"
+          class="admin-trigger"
+          [aria-label]="
+            'Manage ' +
+            choice.label +
+            ' at ' +
+            (time() | date: 'HH:mm' : 'UTC') +
+            ' UTC'
+          "
+          [matMenuTriggerFor]="row().pending() ? null : adminMenu"
+          [disabled]="!shifts()?.length"
+          [attr.aria-disabled]="row().pending() || null"
         >
-          {{ choice.label }}
+          {{ selectedOperator(choice.value)
+          }}<mat-icon iconPositionEnd>arrow_drop_down</mat-icon>
         </button>
-      }
-      @if (choice.reason) {
-        <span class="cdk-visually-hidden" [id]="reasonId(i)">{{
-          choice.reason
-        }}</span>
+        <mat-menu #adminMenu="matMenu">
+          <ng-template matMenuContent>
+            @if (cancelTargets(choice.value); as current) {
+              @if (current.length) {
+                <div class="menu-heading">Current reservations — cancel</div>
+                @for (target of current; track target.uid) {
+                  <button mat-menu-item (click)="cancel(choice.value, target)">
+                    Cancel {{ cancelLabel(target) }}
+                  </button>
+                }
+                <mat-divider />
+              }
+            }
+            <div class="menu-heading">Assignment candidates</div>
+            @if (selectedOperator(choice.value)) {
+              <button mat-menu-item (click)="clearAdminDraft()">
+                Clear selection
+              </button>
+            }
+            @for (operator of candidates(); track operator.uid) {
+              <button mat-menu-item (click)="assign(choice.value, operator)">
+                Assign {{ operator.callsign }}
+              </button>
+            } @empty {
+              <button mat-menu-item disabled>No approved operators</button>
+            }
+          </ng-template>
+        </mat-menu>
       }
     </span>
   } @empty {
@@ -64,4 +116,11 @@
       }
     }
   </div>
+  @if (admin()) {
+    <div class="feedback" role="status" aria-atomic="true">
+      @if (row().adminStatus(); as status) {
+        <span [class.error]="status.kind === 'error'">{{ status.text }}</span>
+      }
+    </div>
+  }
 }
