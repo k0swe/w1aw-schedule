@@ -126,7 +126,7 @@ export class SlotPickerCellComponent {
       target
         .closest('[role="radiogroup"]')
         ?.querySelectorAll<HTMLButtonElement>(
-          '[role="radio"]:not([aria-disabled="true"])',
+          '[role="radio"]:not(:disabled)',
         ) ?? [],
     );
     if (!radios.length) return;

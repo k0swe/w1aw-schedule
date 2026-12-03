@@ -13,7 +13,9 @@
       class="choice"
       [matTooltip]="choice.reason ?? ''"
       [matTooltipDisabled]="!choice.reason"
-      [attr.tabindex]="selfContext().multiShift && choice.reason ? 0 : null"
+      [attr.tabindex]="choice.reason ? 0 : null"
+      [attr.role]="choice.reason ? 'group' : null"
+      [attr.aria-label]="choice.reason ? choice.label + ', unavailable' : null"
       [attr.aria-describedby]="choice.reason ? reasonId(i) : null"
     >
       @if (selfContext().multiShift) {
@@ -33,7 +35,7 @@
           [matButton]="choice.checked ? 'tonal' : 'outlined'"
           role="radio"
           [attr.aria-checked]="choice.checked"
-          [attr.aria-disabled]="!!choice.reason || row().pending()"
+          [disabled]="!!choice.reason || row().pending()"
           [attr.aria-describedby]="choice.reason ? reasonId(i) : null"
           (click)="!choice.reason && toggle(choice.value)"
           (keydown)="onRadioKey($event)"

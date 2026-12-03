@@ -158,10 +158,15 @@ describe('ScheduleComponent', () => {
     });
     const first = shift('20', 'phone');
     const second = shift('40', 'phone');
+    const hiddenConflict: Shift = {
+      ...shift('2', 'cw'),
+      reservedBy: 'other',
+      reservedDetails: { callsign: 'W0BBB' },
+    };
     const service = TestBed.inject(
       ScheduleService,
     ) as MockedObject<ScheduleService>;
-    service.findDayShifts.mockReturnValue(of([first, second]));
+    service.findDayShifts.mockReturnValue(of([first, second, hiddenConflict]));
     service.editReservations.mockImplementation(({ changes }) =>
       of({
         versions: Object.fromEntries(
@@ -191,6 +196,23 @@ describe('ScheduleComponent', () => {
       Array.from(
         row.querySelectorAll<HTMLButtonElement>('[role="radio"]'),
       ).find((button) => button.textContent?.trim() === label)!;
+    const blocked = radio('CW');
+    expect(blocked.disabled).toBe(true);
+    expect(blocked.classList.contains('mat-mdc-button-disabled')).toBe(true);
+    expect(radio('Phone').disabled).toBe(false);
+    const explanation = blocked.closest<HTMLElement>(
+      '[aria-label="CW, unavailable"]',
+    )!;
+    expect(explanation.tabIndex).toBe(0);
+    expect(
+      explanation
+        .getAttribute('aria-describedby')
+        ?.split(/\s+/)
+        .map((id) => document.getElementById(id)?.textContent)
+        .join(' '),
+    ).toContain('W0BBB has cw reserved.');
+    blocked.click();
+    expect(service.editReservations).not.toHaveBeenCalled();
     radio('Phone').click();
     fixture.detectChanges();
     expect(row.textContent).toContain('Not saved — choose a band.');
