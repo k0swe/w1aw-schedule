@@ -320,6 +320,11 @@ describe('ScheduleComponent', () => {
       'W0BBB – 20 m Phone',
       'W0CCC – 17 m Digital',
     ]);
+    expect(
+      Array.from(cell()!.querySelectorAll('.reservation-callsign'), (item) =>
+        item.textContent?.trim(),
+      ),
+    ).toEqual(['W0AAA', 'W0BBB', 'W0CCC']);
     expect(fixture.componentInstance.visiblePickerBands()).not.toContain('2');
     const restored = TestBed.createComponent(ScheduleComponent);
     restored.detectChanges();
