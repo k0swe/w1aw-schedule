@@ -180,8 +180,8 @@ Reuse the existing production schedule table, not a separate table or page. The 
 time**, and **day/night** columns stay in place for both policies, with one row per two-hour slot.
 The event's reservation policy determines which reservation columns, controls, and booking behavior
 appear alongside them. This section describes the next UI iteration, not the current production
-behavior. The policy, booking records, and explicit admin override remain unchanged; keep the
-existing admin assignment workflow available separately.
+behavior. The policy, booking records, and server-side admin override rules remain unchanged. The
+admin controls below are separate from self-service selection.
 
 ### Table and filters
 
@@ -231,6 +231,27 @@ Material table rather than rendering a separate table per policy.
   confirmed selection, leaving existing bookings intact. Make status announcements and unavailable
   reasons usable with keyboard, screen reader, and touch.
 
+### Admin assignment
+
+- In the `unique-band-and-mode` table, put an admin-only callsign dropdown beside each mode and band
+  control. Use the existing approved-operator list; never require a Firebase UID in the UI. The
+  dropdown remains available even when the adjacent self-service control is blocked by a
+  reservation. The `band-mode-pair` admin controls stay unchanged.
+- Keep an admin assignment draft per row, independent of the admin's self-service selections. The
+  admin chooses one mode and one band in either order. The first selection does not write: for
+  example, show **Not assigned — W0CCC: Phone. Choose W0CCC on a band.** If the callsigns differ,
+  show both and prompt the admin to choose the same callsign. A draft can be cleared, and hiding its
+  selected band clears the draft without changing a booking.
+- When both dropdowns select the same operator, dispatch one explicit admin assignment for that
+  exact pair, not a series of writes or a self-service move. It may override a band or mode conflict
+  or replace an existing booking on that pair, but does not touch any other bookings. Use the
+  existing server-side authorization, expected version check, and audit trail.
+- During the request, show **Assigning…** or **Replacing…** with the callsign and pair. Disable
+  further edits in that row until it settles. Only report **Assigned: 20 m Phone to W0CCC** after
+  acknowledgement, including the replaced callsign when applicable. If the booking changed or the
+  write failed, report **Not assigned** with a reason; do not overwrite a newer booking. Keep each
+  dropdown named for its choice and slot, and announce the status accessibly.
+
 ### Atomic row edits
 
 Use one authenticated Firestore transaction for an edit that adds or removes multiple pairs. In
@@ -268,7 +289,9 @@ failed destination claim must never release the original booking.
   Verify one-axis drafts, deselection by mouse and keyboard, automatic saves, atomic single-shift
   moves and failed-move recovery, and multi-shift cancellation of matching visible and hidden
   bookings without changing unrelated bookings or adding new ones. Confirm the existing
-  `band-mode-pair` and admin workflows still work.
+  `band-mode-pair` workflows still work. For admin assignment, verify that non-admins do not see the
+  dropdowns, either selection order works, incomplete or mismatched callsigns cause no write, and a
+  matching pair replaces only the exact booking. Verify stale assignments fail safely.
 
 ## Rollout decision
 
