@@ -1,4 +1,4 @@
-import * as admin from 'firebase-admin';
+import { getAuth } from 'firebase-admin/auth';
 import { logger } from 'firebase-functions/v2';
 import { Request } from 'firebase-functions/v2/https';
 
@@ -48,7 +48,7 @@ export const validateFirebaseIdToken = async (
   }
 
   try {
-    const decodedIdToken = await admin.auth().verifyIdToken(idToken);
+    const decodedIdToken = await getAuth().verifyIdToken(idToken);
     logger.log('ID Token correctly decoded', decodedIdToken);
     return decodedIdToken;
   } catch (error) {

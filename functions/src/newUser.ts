@@ -1,4 +1,5 @@
-import * as admin from 'firebase-admin';
+import { getAuth } from 'firebase-admin/auth';
+import { getFirestore } from 'firebase-admin/firestore';
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 
 export const newUser = onDocumentCreated('users/{userId}', async (event) => {
@@ -20,7 +21,7 @@ export const newUser = onDocumentCreated('users/{userId}', async (event) => {
   // Get the Firebase Auth user to check email verification status
   let emailVerified = false;
   try {
-    const authUser = await admin.auth().getUser(userId);
+    const authUser = await getAuth().getUser(userId);
     emailVerified = authUser.emailVerified;
 
     // Update the Firestore document with emailVerified status
@@ -34,8 +35,7 @@ export const newUser = onDocumentCreated('users/{userId}', async (event) => {
   }
 
   // Send welcome email to new user
-  await admin
-    .firestore()
+  await getFirestore()
     .collection('mail')
     .doc()
     .set({

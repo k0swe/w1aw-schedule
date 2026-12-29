@@ -1,7 +1,8 @@
 import { onRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { validateFirebaseIdToken } from './validateFirebaseToken';
-import * as admin from 'firebase-admin';
+import { getAuth } from 'firebase-admin/auth';
+import { getFirestore } from 'firebase-admin/firestore';
 
 export const deleteUser = onRequest(
   { cors: true },
@@ -37,8 +38,8 @@ export const deleteUser = onRequest(
     });
 
     try {
-      await admin.firestore().collection('users').doc(deleteUid).delete();
-      await admin.auth().deleteUser(deleteUid);
+      await getFirestore().collection('users').doc(deleteUid).delete();
+      await getAuth().deleteUser(deleteUid);
     } catch (e) {
       logger.error(e);
       response.status(500).send({ error: 'Internal server error' });

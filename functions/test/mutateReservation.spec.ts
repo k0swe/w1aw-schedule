@@ -1,7 +1,7 @@
 import * as assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import * as admin from 'firebase-admin';
-import { Timestamp } from 'firebase-admin/firestore';
+import { getAuth } from 'firebase-admin/auth';
+import { FieldValue, Timestamp, getFirestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import {
   ReservationBatchResult,
@@ -12,6 +12,7 @@ import {
 } from 'w1aw-schedule-shared';
 
 import { mutateReservation } from '../src/mutateReservation';
+import { initializeTestApp } from './helpers';
 
 const alice = 'reservation-test-alice';
 const ben = 'reservation-test-ben';
@@ -159,9 +160,9 @@ describe('mutateReservation emulator integration', function () {
     ) {
       throw new Error('Firestore and Auth emulators are required.');
     }
-    if (!admin.apps.length) admin.initializeApp({ projectId: 'w1aw-test' });
-    db = admin.firestore();
-    await admin.auth().createUser({ uid: authOnlyOperator });
+    initializeTestApp();
+    db = getFirestore();
+    await getAuth().createUser({ uid: authOnlyOperator });
     const batch = db.batch();
     for (const [uid, callsign] of profiles) {
       batch.set(db.collection('users').doc(uid), {
@@ -185,7 +186,7 @@ describe('mutateReservation emulator integration', function () {
     await Promise.all(
       profiles.map(([uid]) => db.collection('users').doc(uid).delete()),
     );
-    await admin.auth().deleteUser(authOnlyOperator);
+    await getAuth().deleteUser(authOnlyOperator);
   });
 
   const edit = (
@@ -682,7 +683,7 @@ describe('mutateReservation emulator integration', function () {
     const target = cell('20', 'phone');
     event = await seedEvent([target]);
     await event.update({
-      reservationPolicy: admin.firestore.FieldValue.delete(),
+      reservationPolicy: FieldValue.delete(),
     });
     await assert.rejects(
       () => request(alice, target),

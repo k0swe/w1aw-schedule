@@ -1,4 +1,5 @@
-import * as admin from 'firebase-admin';
+import { getAuth } from 'firebase-admin/auth';
+import { getFirestore } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 
 /**
@@ -14,12 +15,11 @@ export const syncEmailVerification = onCall(async (request) => {
 
   try {
     // Get the Firebase Auth user
-    const authUser = await admin.auth().getUser(userId);
+    const authUser = await getAuth().getUser(userId);
     const emailVerified = authUser.emailVerified;
 
     // Update the Firestore document
-    await admin
-      .firestore()
+    await getFirestore()
       .collection('users')
       .doc(userId)
       .update({ emailVerified });

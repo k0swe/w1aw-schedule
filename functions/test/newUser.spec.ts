@@ -1,7 +1,8 @@
 import firebaseFunctionsTest from 'firebase-functions-test';
-import admin from 'firebase-admin';
+import { getAuth } from 'firebase-admin/auth';
+import { getFirestore } from 'firebase-admin/firestore';
 import * as assert from 'assert';
-import { deleteCollection } from './helpers';
+import { deleteCollection, initializeTestApp } from './helpers';
 
 // Import the function directly from its source file instead of index.ts
 // to have cleaner test isolation and avoid unnecessary module initialization
@@ -13,12 +14,9 @@ describe('newUser', () => {
   const userEmail = 'test@example.com';
 
   before(async () => {
-    // Initialize firebase-admin for testing against the emulator
-    if (!admin.apps.length) {
-      admin.initializeApp({ projectId: 'w1aw-test' });
-    }
+    initializeTestApp();
 
-    await admin.auth().createUser({
+    await getAuth().createUser({
       uid: userId,
       email: userEmail,
       emailVerified: true,
@@ -28,11 +26,11 @@ describe('newUser', () => {
     // against the local emulators. They are started automatically by the test script.
     test = firebaseFunctionsTest({ projectId: 'w1aw-test' });
     
-    await deleteCollection(admin.firestore().collection('users'));
-    await deleteCollection(admin.firestore().collection('mail'));
+    await deleteCollection(getFirestore().collection('users'));
+    await deleteCollection(getFirestore().collection('mail'));
     
     // Create the user document in Firestore first
-    const userDocRef = admin.firestore().collection('users').doc(userId);
+    const userDocRef = getFirestore().collection('users').doc(userId);
     await userDocRef.set({
       email: userEmail,
     });
@@ -46,8 +44,7 @@ describe('newUser', () => {
   });
 
   it('should update the user document with emailVerified status', async () => {
-    const userDoc = await admin
-      .firestore()
+    const userDoc = await getFirestore()
       .collection('users')
       .doc(userId)
       .get();
@@ -58,8 +55,7 @@ describe('newUser', () => {
   });
 
   it('should post a welcome email', async () => {
-    const mailDocs = await admin
-      .firestore()
+    const mailDocs = await getFirestore()
       .collection('mail')
       .get();
       
@@ -75,10 +71,10 @@ describe('newUser', () => {
     // Do cleanup tasks.
     test.cleanup();
     // Reset the database.
-    await deleteCollection(admin.firestore().collection('users'));
-    await deleteCollection(admin.firestore().collection('mail'));
+    await deleteCollection(getFirestore().collection('users'));
+    await deleteCollection(getFirestore().collection('mail'));
     try {
-      await admin.auth().deleteUser(userId);
+      await getAuth().deleteUser(userId);
     } catch (error) {
       if ((error as { code?: string }).code !== 'auth/user-not-found') {
         throw error;

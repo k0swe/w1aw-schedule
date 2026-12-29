@@ -1,5 +1,4 @@
-import * as admin from 'firebase-admin';
-import { Timestamp } from 'firebase-admin/firestore';
+import { Timestamp, getFirestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import {
   BAND_MODE_PAIR,
@@ -146,11 +145,11 @@ export const createEvent = onCall(
       );
     }
     const event = parseEventInput(request.data);
-    const events = admin.firestore().collection('events');
+    const events = getFirestore().collection('events');
     // A deterministic ID protects against concurrent requests for the same slug.
     // Also check legacy events, whose document IDs may differ from their slugs.
     const ref = events.doc(event.slug);
-    await admin.firestore().runTransaction(async (transaction) => {
+    await getFirestore().runTransaction(async (transaction) => {
       const existing = await transaction.get(ref);
       const matchingSlug = await transaction.get(
         events.where('slug', '==', event.slug).limit(1),

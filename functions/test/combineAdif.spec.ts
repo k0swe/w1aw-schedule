@@ -1,5 +1,4 @@
 import * as assert from "assert";
-import * as admin from "firebase-admin";
 import { AdifParser } from "adif-parser-ts";
 import {
   combineAndSortAdif,
@@ -9,6 +8,7 @@ import {
   RERUN_LOCK_TTL_MS,
   triggerCombineForEvent,
 } from "../src/combineAdif";
+import { initializeTestApp } from "./helpers";
 
 describe("combineAdif helpers", () => {
   describe("parseCleansedPath", () => {
@@ -107,9 +107,7 @@ describe("combineAdif generation token", () => {
   const eventId = "token-test-event";
 
   before(() => {
-    if (!admin.apps.length) {
-      admin.initializeApp({ projectId: "w1aw-test" });
-    }
+    initializeTestApp();
   });
 
   afterEach(async () => {

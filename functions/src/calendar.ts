@@ -1,7 +1,7 @@
 import { onRequest } from 'firebase-functions/v2/https';
 import { constants as httpConstants } from 'http2';
 import ical from 'ical-generator';
-import * as admin from 'firebase-admin';
+import { getFirestore, type DocumentData, type Query } from 'firebase-admin/firestore';
 import { EventInfo } from 'w1aw-schedule-shared';
 import getUuid from 'uuid-by-string';
 
@@ -15,8 +15,7 @@ export const calendar = onRequest(async (request, response) => {
   }
 
   // Fetch event info to get the event name
-  const eventDoc = await admin
-    .firestore()
+  const eventDoc = await getFirestore()
     .collection('events')
     .doc(eventId)
     .get();
@@ -32,8 +31,7 @@ export const calendar = onRequest(async (request, response) => {
 
   const uid = request.query.uid?.toString();
   if (uid) {
-    const stationSnapshot = await admin
-      .firestore()
+    const stationSnapshot = await getFirestore()
       .collection('users')
       .doc(uid)
       .get();
@@ -45,12 +43,11 @@ export const calendar = onRequest(async (request, response) => {
     title += ` for ${stationSnapshot.data()?.callsign}`;
   }
 
-  const eventsShiftsCollection = admin
-    .firestore()
+  const eventsShiftsCollection = getFirestore()
     .collection('events')
     .doc(eventId)
     .collection('shifts');
-  let eventsQuery: admin.firestore.Query<admin.firestore.DocumentData>;
+  let eventsQuery: Query<DocumentData>;
   if (uid) {
     eventsQuery = eventsShiftsCollection.where('reservedBy', '==', uid);
   } else {

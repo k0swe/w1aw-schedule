@@ -1,4 +1,5 @@
-import * as admin from "firebase-admin";
+import { getFirestore } from "firebase-admin/firestore";
+import { getStorage } from "firebase-admin/storage";
 import { logger } from "firebase-functions/v2";
 import { onRequest } from "firebase-functions/v2/https";
 import JSZip from "jszip";
@@ -179,8 +180,8 @@ const fetchSourceOriginalFiles = async (
   eventId: string,
 ) => {
   const bucket = configuredStorageBucket ?
-    admin.storage().bucket(configuredStorageBucket) :
-    admin.storage().bucket();
+    getStorage().bucket(configuredStorageBucket) :
+    getStorage().bucket();
   const [files] = await bucket.getFiles({ prefix: `${eventId}/original/` });
   const sourceFiles = files.filter((file) => !file.name.endsWith("/"));
 
@@ -217,13 +218,13 @@ const fetchUserCallsigns = async (
 ) => {
   const uniqueUserIds = [...new Set(userIds)];
   const userRefs = uniqueUserIds.map(
-    (uid) => admin.firestore().collection("users").doc(uid),
+    (uid) => getFirestore().collection("users").doc(uid),
   );
   if (userRefs.length === 0) {
     return new Map<string, string>();
   }
 
-  const userDocs = await admin.firestore().getAll(...userRefs);
+  const userDocs = await getFirestore().getAll(...userRefs);
   const callsignsByUserId = new Map<string, string>();
   for (const userDoc of userDocs) {
     if (!userDoc.exists) {
@@ -260,7 +261,10 @@ export const downloadOriginalAdifZip = onRequest(
       return;
     }
 
-    const eventDoc = await admin.firestore().collection("events").doc(eventId).get();
+    const eventDoc = await getFirestore()
+      .collection("events")
+      .doc(eventId)
+      .get();
     if (!eventDoc.exists) {
       response.status(404).send({ error: "Event not found" });
       return;

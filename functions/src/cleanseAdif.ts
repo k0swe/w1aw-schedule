@@ -1,4 +1,5 @@
-import * as admin from "firebase-admin";
+import { FieldValue, getFirestore, type Timestamp } from "firebase-admin/firestore";
+import { getStorage } from "firebase-admin/storage";
 import { logger } from "firebase-functions/v2";
 import { onRequest } from "firebase-functions/v2/https";
 import { onObjectFinalized, StorageEvent } from "firebase-functions/v2/storage";
@@ -86,16 +87,15 @@ export const cleanseOriginalAdifObject = async (
     return;
   }
 
-  const bucket = admin.storage().bucket(file.bucket);
+  const bucket = getStorage().bucket(file.bucket);
   const sourceFile = bucket.file(file.name!);
   const [sourceContent] = await sourceFile.download();
   const sourceText = sourceContent.toString("utf-8");
 
-  const eventDocRef = admin
-    .firestore()
+  const eventDocRef = getFirestore()
     .collection("events")
     .doc(sourceInfo.eventId);
-  const userDocRef = admin.firestore().collection("users").doc(sourceInfo.userId);
+  const userDocRef = getFirestore().collection("users").doc(sourceInfo.userId);
 
   const [eventDoc, userDoc] = await Promise.all([
     eventDocRef.get(),
@@ -175,7 +175,7 @@ export const rerunCleanseAdif = onRequest(
       return;
     }
 
-    const eventRef = admin.firestore().collection("events").doc(eventId);
+    const eventRef = getFirestore().collection("events").doc(eventId);
     const eventDoc = await eventRef.get();
     if (!eventDoc.exists) {
       response.status(404).send({ error: "Event not found" });
@@ -191,7 +191,7 @@ export const rerunCleanseAdif = onRequest(
 
     // Prevent concurrent reruns: reject if a rerun started recently.
     const existingRerunAt = eventDoc.data()?.rerunStartedAt as
-      | admin.firestore.Timestamp
+      | Timestamp
       | undefined;
     if (
       existingRerunAt &&
@@ -204,13 +204,13 @@ export const rerunCleanseAdif = onRequest(
     // Acquire the rerun lock. While held, combineAdif triggers will skip
     // processing and defer to the direct combine at the end of this function.
     await eventRef.set(
-      { rerunStartedAt: admin.firestore.FieldValue.serverTimestamp() },
+      { rerunStartedAt: FieldValue.serverTimestamp() },
       { merge: true },
     );
 
     const bucket = configuredStorageBucket
-      ? admin.storage().bucket(configuredStorageBucket)
-      : admin.storage().bucket();
+      ? getStorage().bucket(configuredStorageBucket)
+      : getStorage().bucket();
 
     let processed = 0;
     const failures: string[] = [];
@@ -299,12 +299,12 @@ export const rerunCleanseAdif = onRequest(
       // Release the lock after the combine so the frontend can treat its
       // removal as a signal that combined.adi is ready to download.
       await eventRef.update({
-        rerunStartedAt: admin.firestore.FieldValue.delete(),
+        rerunStartedAt: FieldValue.delete(),
       });
     } finally {
       // Ensure the lock is always released, even on unexpected errors.
       await eventRef
-        .update({ rerunStartedAt: admin.firestore.FieldValue.delete() })
+        .update({ rerunStartedAt: FieldValue.delete() })
         .catch(() => undefined);
     }
 

@@ -1,4 +1,4 @@
-import * as admin from 'firebase-admin';
+import { initializeApp } from 'firebase-admin/app';
 
 export { calendar } from './calendar';
 export { cleanseAdif, rerunCleanseAdif } from './cleanseAdif';
@@ -13,4 +13,4 @@ export { newUser } from './newUser';
 export { syncEmailVerification } from './syncEmailVerification';
 // userStatusChanged function removed - approval is now handled per-event via /events/{eventId}/approvals/{userId}
 
-admin.initializeApp();
+initializeApp();
