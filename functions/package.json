@@ -17,11 +17,11 @@
   },
   "main": "build/src/index.js",
   "dependencies": {
-    "adif-parser-ts": "^0.7.11",
+    "adif-parser-ts": "^0.7.12",
     "cors": "^2.8.6",
-    "firebase-admin": "^13.10.0",
-    "firebase-functions": "^7.4.0",
-    "ical-generator": "^11.1.4",
+    "firebase-admin": "^14.7.0",
+    "firebase-functions": "^7.4.1",
+    "ical-generator": "^11.1.5",
     "jszip": "^3.10.2",
     "uuid-by-string": "^4.1.0",
     "w1aw-schedule-shared": "file:../shared"
@@ -31,16 +31,16 @@
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/mocha": "^10.0.10",
-    "@typescript-eslint/eslint-plugin": "^8.75.0",
-    "@typescript-eslint/parser": "^8.75.0",
-    "eslint": "^10.16.0",
+    "@typescript-eslint/eslint-plugin": "^8.79.0",
+    "@typescript-eslint/parser": "^8.79.0",
+    "eslint": "^10.17.0",
     "eslint-config-google": "^0.14.0",
     "eslint-config-prettier": "^10.2.0",
-    "firebase-functions-test": "^3.5.0",
+    "firebase-functions-test": "^4.0.0",
     "mocha": "^12.0.3",
-    "prettier": "^3.10.2",
+    "prettier": "^3.10.3",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.75.0"
+    "typescript-eslint": "^8.79.0"
   },
   "private": true,
   "overrides": {
