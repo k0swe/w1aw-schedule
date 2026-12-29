@@ -1,4 +1,5 @@
-import * as admin from 'firebase-admin';
+import { getAuth } from 'firebase-admin/auth';
+import { FieldValue, getFirestore, type Timestamp } from 'firebase-admin/firestore';
 import { onRequest } from 'firebase-functions/v2/https';
 import { defineSecret, defineString } from 'firebase-functions/params';
 
@@ -38,7 +39,7 @@ export const discordOAuthInitiate = onRequest(
 
       const token = authHeader.split('Bearer ')[1];
       try {
-        await admin.auth().verifyIdToken(token);
+        await getAuth().verifyIdToken(token);
       } catch {
         response.status(401).json({ error: 'Invalid token' });
         return;
@@ -48,13 +49,12 @@ export const discordOAuthInitiate = onRequest(
       const state = Math.random().toString(36).substring(2, 15);
 
       // Store the state in Firestore with the user's ID token
-      const stateDoc = admin
-        .firestore()
+      const stateDoc = getFirestore()
         .collection('oauth_states')
         .doc(state);
       await stateDoc.set({
         token: token,
-        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        createdAt: FieldValue.serverTimestamp(),
         expiresAt: new Date(Date.now() + 10 * 60 * 1000), // 10 minutes
       });
 
@@ -102,8 +102,7 @@ export const discordOAuthCallback = onRequest(
       }
 
       // Verify state parameter
-      const stateDoc = admin
-        .firestore()
+      const stateDoc = getFirestore()
         .collection('oauth_states')
         .doc(state as string);
       const stateData = await stateDoc.get();
@@ -115,7 +114,7 @@ export const discordOAuthCallback = onRequest(
 
       const { token: firebaseIdToken, expiresAt } = stateData.data() as {
         token: string;
-        expiresAt: admin.firestore.Timestamp;
+        expiresAt: Timestamp;
       };
 
       // Check if state has expired
@@ -128,9 +127,7 @@ export const discordOAuthCallback = onRequest(
       // Verify the user token
       let decodedFirebaseToken;
       try {
-        decodedFirebaseToken = await admin
-          .auth()
-          .verifyIdToken(firebaseIdToken);
+        decodedFirebaseToken = await getAuth().verifyIdToken(firebaseIdToken);
       } catch {
         await stateDoc.delete();
         response.status(401).send('Invalid authentication token');
@@ -193,8 +190,7 @@ export const discordOAuthCallback = onRequest(
         'with Discord user',
         discordUser.username,
       );
-      const userDoc = admin
-        .firestore()
+      const userDoc = getFirestore()
         .collection('users')
         .doc(decodedFirebaseToken.uid);
       await userDoc.update({

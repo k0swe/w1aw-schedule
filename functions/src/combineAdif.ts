@@ -1,5 +1,10 @@
 import { randomUUID } from "crypto";
-import * as admin from "firebase-admin";
+import {
+  getFirestore,
+  type DocumentReference,
+  type Timestamp,
+} from "firebase-admin/firestore";
+import { getStorage } from "firebase-admin/storage";
 import { logger } from "firebase-functions/v2";
 import { onObjectFinalized, StorageEvent } from "firebase-functions/v2/storage";
 import { AdifFormatter, AdifParser, SimpleAdif } from "adif-parser-ts";
@@ -13,7 +18,7 @@ type CleansedSourceInfo = {
 type AdifRecord = NonNullable<SimpleAdif["records"]>[number];
 
 /** Bucket type inferred from the firebase-admin storage API. */
-type StorageBucket = ReturnType<ReturnType<typeof admin.storage>["bucket"]>;
+type StorageBucket = ReturnType<ReturnType<typeof getStorage>["bucket"]>;
 
 /** Shape of the combineToken document stored in events/{eventId}. */
 type CombineTokenDoc = {
@@ -150,11 +155,10 @@ const configuredStorageBucket = (() => {
 
 export const getCombineTokenRef = (
   eventId: string,
-): admin.firestore.DocumentReference<CombineTokenDoc> => {
-  return admin
-    .firestore()
+): DocumentReference<CombineTokenDoc> => {
+  return getFirestore()
     .collection("events")
-    .doc(eventId) as admin.firestore.DocumentReference<CombineTokenDoc>;
+    .doc(eventId) as DocumentReference<CombineTokenDoc>;
 };
 
 /**
@@ -176,7 +180,7 @@ export const triggerCombineForEvent = async (
   preWriteCheck?: () => Promise<boolean>,
 ): Promise<void> => {
   const prefix = `${eventId}/cleansed/`;
-  const eventDocRef = admin.firestore().collection("events").doc(eventId);
+  const eventDocRef = getFirestore().collection("events").doc(eventId);
   const [[files], eventDoc] = await Promise.all([
     bucket.getFiles({ prefix }),
     eventDocRef.get(),
@@ -240,13 +244,12 @@ const combineAdifHandler = async (
   // Read the event doc to check whether a rerun is in progress. If so, the
   // rerun will call triggerCombineForEvent directly once all files are ready,
   // so individual triggers can be skipped.
-  const eventDocRef = admin
-    .firestore()
+  const eventDocRef = getFirestore()
     .collection("events")
     .doc(sourceInfo.eventId);
   const eventDoc = await eventDocRef.get();
   const rerunStartedAt = eventDoc.data()?.rerunStartedAt as
-    | admin.firestore.Timestamp
+    | Timestamp
     | undefined;
   if (
     rerunStartedAt &&
@@ -265,7 +268,7 @@ const combineAdifHandler = async (
   const tokenRef = getCombineTokenRef(sourceInfo.eventId);
   await tokenRef.set({ combineToken: token }, { merge: true });
 
-  const bucket = admin.storage().bucket(file.bucket);
+  const bucket = getStorage().bucket(file.bucket);
 
   // Re-read the token after the expensive download phase. If it changed,
   // a newer invocation has started and will write the correct combined file.

@@ -1,5 +1,4 @@
-import * as admin from 'firebase-admin';
-import { Firestore, Timestamp } from 'firebase-admin/firestore';
+import { Timestamp, getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import { HttpsError, onRequest } from 'firebase-functions/v2/https';
 
@@ -37,7 +36,7 @@ export const initShifts = onRequest(
 
     try {
       const shiftCount = await initializeEventShifts(
-        admin.firestore(),
+        getFirestore(),
         eventId,
       );
       logger.info('Verified initialized shifts', { eventId, shiftCount });

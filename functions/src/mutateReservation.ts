@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import * as admin from 'firebase-admin';
-import { FieldValue, Timestamp } from 'firebase-admin/firestore';
+import { getAuth } from 'firebase-admin/auth';
+import { FieldValue, Timestamp, getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import {
@@ -168,7 +168,7 @@ export const mutateReservation = onCall(
     const actorUid = request.auth.uid;
     const { inputs, batch } = parseEdits(request.data);
     const first = inputs[0];
-    const firestore = admin.firestore();
+    const firestore = getFirestore();
     const eventRef = firestore.collection('events').doc(first.eventId);
     const adminAction = first.action === 'assign' || first.action === 'clear';
 
@@ -189,7 +189,7 @@ export const mutateReservation = onCall(
       // event and its admin list inside the transaction before writing.
       requireEvent(await eventRef.get(), actorUid, true);
       try {
-        await admin.auth().getUser(first.targetUid!);
+        await getAuth().getUser(first.targetUid!);
       } catch (error) {
         if ((error as { code?: string }).code === 'auth/user-not-found') {
           throw new HttpsError(

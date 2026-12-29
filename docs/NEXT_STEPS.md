@@ -133,6 +133,7 @@ migrateApprovals().catch(console.error);
 **Needed**: Listen to `/events/{eventId}/approvals/{userId}` instead
 
 ```typescript
+import { getFirestore } from "firebase-admin/firestore";
 import { onDocumentUpdated } from "firebase-functions/v2/firestore";
 
 export const eventApprovalChanged = onDocumentUpdated(
@@ -146,13 +147,12 @@ export const eventApprovalChanged = onDocumentUpdated(
     // Clear shifts only for this specific event if status changed to Declined
     if (afterData?.status === "Declined" && beforeData?.status !== "Declined") {
       // Clear user's shifts for this event only
-      const shiftsSnapshot = await admin
-        .firestore()
+      const shiftsSnapshot = await getFirestore()
         .collection(`events/${eventId}/shifts`)
         .where("reservedBy", "==", userId)
         .get();
 
-      const batch = admin.firestore().batch();
+      const batch = getFirestore().batch();
       shiftsSnapshot.forEach((doc) => {
         batch.update(doc.ref, {
           reservedBy: null,

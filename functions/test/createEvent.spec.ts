@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import * as admin from 'firebase-admin';
+import { getFirestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import {
   BAND_MODE_PAIR,
@@ -9,6 +9,7 @@ import {
 } from 'w1aw-schedule-shared';
 
 import { createEvent, parseEventInput } from '../src/createEvent';
+import { initializeTestApp } from './helpers';
 
 const validInput = (): CreateEventInput => ({
   name: ' New Event ',
@@ -162,21 +163,21 @@ describe('createEvent Firestore integration', function () {
     if (!process.env.FIRESTORE_EMULATOR_HOST) {
       throw new Error('Firestore emulator is required for integration tests.');
     }
-    if (!admin.apps.length) admin.initializeApp({ projectId: 'w1aw-test' });
+    initializeTestApp();
   });
   beforeEach(async () => {
     for (const id of ids)
-      await admin.firestore().collection('events').doc(id).delete();
+      await getFirestore().collection('events').doc(id).delete();
   });
   afterEach(async () => {
     for (const id of ids)
-      await admin.firestore().collection('events').doc(id).delete();
+      await getFirestore().collection('events').doc(id).delete();
   });
 
   it('creates a fully populated event without generating shifts', async () => {
     const result = await invoke(validInput(), SUPER_ADMIN_ID);
     assert.deepEqual(result, { eventId: ids[0], slug: ids[0] });
-    const ref = admin.firestore().collection('events').doc(ids[0]);
+    const ref = getFirestore().collection('events').doc(ids[0]);
     const data = (await ref.get()).data()!;
     assert.equal(data.slug, ids[0]);
     assert.equal(data.startTime.toMillis(), validInput().startTime);
@@ -195,7 +196,7 @@ describe('createEvent Firestore integration', function () {
       { ...validInput(), reservationPolicy: UNIQUE_BAND_AND_MODE },
       SUPER_ADMIN_ID,
     );
-    const ref = admin.firestore().collection('events').doc(ids[0]);
+    const ref = getFirestore().collection('events').doc(ids[0]);
     assert.equal(
       (await ref.get()).get('reservationPolicy'),
       UNIQUE_BAND_AND_MODE,
@@ -211,15 +212,14 @@ describe('createEvent Firestore integration', function () {
       hasCode('already-exists'),
     );
     assert.equal(
-      (await admin.firestore().collection('events').doc(ids[0]).get()).data()
+      (await getFirestore().collection('events').doc(ids[0]).get()).data()
         ?.name,
       'New Event',
     );
   });
 
   it('rejects a slug used by a legacy event with a different document ID', async () => {
-    await admin
-      .firestore()
+    await getFirestore()
       .collection('events')
       .doc(ids[1])
       .set({ slug: ids[0] });
@@ -228,7 +228,7 @@ describe('createEvent Firestore integration', function () {
       hasCode('already-exists'),
     );
     assert.equal(
-      (await admin.firestore().collection('events').doc(ids[0]).get()).exists,
+      (await getFirestore().collection('events').doc(ids[0]).get()).exists,
       false,
     );
   });

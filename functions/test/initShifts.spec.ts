@@ -1,6 +1,5 @@
 import * as assert from 'assert';
-import * as admin from 'firebase-admin';
-import { Timestamp } from 'firebase-admin/firestore';
+import { FieldValue, Timestamp, getFirestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import {
   BANDS,
@@ -11,6 +10,7 @@ import {
 } from 'w1aw-schedule-shared';
 
 import { initializeEventShifts } from '../src/initShifts';
+import { initializeTestApp } from './helpers';
 
 describe('initShifts', () => {
   it('should generate time slots with zero milliseconds', () => {
@@ -149,8 +149,8 @@ describe('initShifts Firestore integration', function () {
     if (!process.env.FIRESTORE_EMULATOR_HOST) {
       throw new Error('Firestore emulator is required for integration tests.');
     }
-    if (!admin.apps.length) admin.initializeApp({ projectId: 'w1aw-test' });
-    db = admin.firestore();
+    initializeTestApp();
+    db = getFirestore();
     event = db.collection('events').doc(id);
   });
   beforeEach(async () => {
@@ -256,7 +256,7 @@ describe('initShifts Firestore integration', function () {
 
   it('preserves default policy reservations and creates no private slot records', async () => {
     await event.update({
-      reservationPolicy: admin.firestore.FieldValue.delete(),
+      reservationPolicy: FieldValue.delete(),
       startTime: Timestamp.fromMillis(start + 227),
     });
     const { ref, data } = shift();
